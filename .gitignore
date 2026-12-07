@@ -1,0 +1,15 @@
+# Build output
+bin/
+out/
+*.class
+
+# Saved library data (created when you run the program)
+data/
+
+# IDE and OS files
+.metadata/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
