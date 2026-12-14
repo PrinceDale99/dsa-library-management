@@ -5,9 +5,13 @@ out/
 
 # Saved library data (created when you run the program)
 data/
+data-damaged-*/
+data-backup-*/
 
 # IDE and OS files
 .metadata/
+data-damaged-*/
+data-backup-*/
 .idea/
 *.iml
 .vscode/

@@ -294,7 +294,7 @@ Symbols: n = number of books, b = number of borrowers, T = number of transaction
 
 | Version | Status | Contents |
 |---|---|---|
-| v1.0 (this version) | Done | Console app with every core function: books, search, sorting, borrowers, borrowing, returns, reports, undo and saving. All 12 DSA topics and the optimizations in section 8. A test suite of 39 checks. |
+| v1.0 (this version) | Done | Console app with every core function: books, search, sorting, borrowers, borrowing, returns, reports, undo and saving. All 12 DSA topics and the optimizations in section 8. A test suite of 55 checks. |
 | v2.0 | Planned | A Java Swing window on top of the same `Library` class, with tabs for books, borrowers, borrowing and returning, and reports. `Library` already exposes change counters (`getBookVersion()` and others) so the window can redraw only the tables whose data changed. |
 
 Building the console version first lets every function be tested before any window code exists. Because the console only calls `Library` methods, the window in v2 will need no changes to the data structures.
@@ -365,9 +365,24 @@ On the first run, the program creates demo data: 20 books in 6 categories, 5 bor
 - **macOS / Linux:** `./run.sh` (or `./run.sh --fresh`).
 - **Eclipse:** File > Import > General > Existing Projects into Workspace, select the repository folder, Finish. Then run "Library (console)" from `eclipse-launch/`.
 
+### 9.7 Security and reliability
+
+| Risk | What the program does |
+|---|---|
+| Huge or odd input (memory, slow searches, broken files) | Text is limited to 200 characters, ISBNs and IDs to 32 letters, digits and `-`, copies to 10,000, and the date jump to 3,650 days. Control characters and `\|` are refused. Search texts are cut to 200 characters. |
+| Saved data lost when a file is damaged | The data folder is moved aside (`data-damaged-<time>`), never overwritten. `--fresh` also keeps the old data as `data-backup-<time>`. If it cannot be moved, the program stops instead. |
+| Crash while saving | Snapshot files are written to `.tmp` files, flushed, then renamed (atomic); `meta.txt` last. Each journal write is flushed to disk. |
+| Crash leaves an old journal beside a new snapshot | Each snapshot has a number and the journal starts with `SNAPSHOT\|number`. A journal from an older snapshot is ignored, so changes are not applied twice. |
+| Program killed in the middle of a journal write | A last line without a newline is skipped and the user is told. |
+| Hand-edited or damaged save | Every line is checked (field count, numbers, dates, the rules). After loading, copies on loan must match open loans, the cart must match the books, and no duplicates are allowed. The error names the file and line. |
+| Personal data (borrower contacts) | The data folder and files are owner-only where the system supports it. Files are plain text and not encrypted, which is a limit of this version. |
+| Language settings changing results | All case changes use `Locale.ROOT`, so a Turkish-language computer sorts and searches the same way. |
+
+Speed changes: the hash table uses a power-of-two size with a bit mask and mixes the hash code first, and rehashing relinks entries instead of making new ones; the heap moves items into a gap instead of swapping them (half the position updates); merge sort skips halves that are already in order and copies only the left half; array removal and copying use one block copy. On 1,000,000 numbers merge sort went from about 1.0 s to 0.4 s, and removing from the front of a 100,000-element array 50,000 times went from about 27 s to under 1 s. The hash table and heap are about as fast as before; their change makes them safer against keys that cluster.
+
 ## 10. Testing and Results
 
-`test/LibraryTests.java` runs 39 checks with no external libraries (`run-tests.bat` or `./run-tests.sh`). All 39 pass.
+`test/LibraryTests.java` runs 55 checks with no external libraries (`run-tests.bat` or `./run-tests.sh`). All 55 pass. Checks S1 to S16 cover safety and robustness (section 9.7).
 
 ### 10.1 Functional tests (demo data)
 
@@ -424,9 +439,9 @@ Each structure and optimization is compared with a slower, obviously correct ver
 | D10 | Two deletes from the catalog | Every index still consistent |
 | D11 | Return removes the loan from the heap | Overdue count drops at once |
 | D12 | Returning the same book twice | Refused |
-| D13 | Journal after 10 changes | 10 lines |
+| D13 | Journal after 10 changes | 10 lines plus a one-line header |
 | D14 | Snapshot plus journal replay | Exactly the same library |
 
 ### 10.4 Results
 
-Version 1.0 meets every requirement in the project proposal and applies 12 DSA topics: arrays, hashing, linked lists, stacks, queues, heaps, trees, recursion, sorting, searching, graphs with BFS, and dynamic programming. Each one is matched to the operation it makes faster or simpler, and all 39 checks pass. The next step is version 2.0, the Swing window.
+Version 1.0 meets every requirement in the project proposal and applies 12 DSA topics: arrays, hashing, linked lists, stacks, queues, heaps, trees, recursion, sorting, searching, graphs with BFS, and dynamic programming. Each one is matched to the operation it makes faster or simpler, and all 55 checks pass. The next step is version 2.0, the Swing window.

@@ -2,6 +2,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -13,6 +15,8 @@ import lms.core.LibraryException;
 import lms.core.SeedData;
 import lms.ds.DynamicArray;
 import lms.ds.EditDistance;
+import lms.ds.HashTable;
+import lms.ds.MergeSort;
 import lms.ds.Graph;
 import lms.ds.MinHeap;
 import lms.model.Book;
@@ -27,6 +31,7 @@ import lms.model.Transaction;
  * Three groups:
  *   1. Functional tests (F1-F20): the features, on the demo data.
  *   2. Input validation (V1-V5): bad input is refused with a message.
+ *   4. Safety checks (S1-S16): limits, damaged or half-written saves, and the faster structures.
  *   3. Data structure checks (D1-D14): each structure and each optimization is
  *      compared with a slower, obviously correct version.
  *
@@ -43,6 +48,7 @@ public class LibraryTests {
         functionalTests();
         validationTests();
         dataStructureTests();
+        safetyTests();
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -281,9 +287,146 @@ public class LibraryTests {
         live.borrow("X1", "9780451524935");
         DataStore.appendJournal(live, dir);
         long lines = Files.readAllLines(dir.resolve("journal.txt")).size();
-        check("D13 the journal gets one line per change (10 changes, 10 lines)", lines == 10);
+        check("D13 the journal gets one line per change (10 changes + 1 header line)", lines == 11);
         check("D14 snapshot + journal replay rebuilds exactly the same library",
                 state(live).equals(state(DataStore.load(dir))));
+    }
+
+    // =====================================================================
+    // 4. Safety and robustness
+    // =====================================================================
+
+    static void safetyTests() throws Exception {
+        System.out.println("== Safety and robustness ==");
+        Library lib = SeedData.create(DAY);
+
+        check("S1  an over-long title is refused",
+                refused(() -> lib.addBook("S1", "x".repeat(Library.MAX_TEXT + 1), "A", "C", 2000, 1), "too long"));
+        check("S2  control characters in text are refused",
+                refused(() -> lib.addBook("S2", "Bad\u0007Title", "A", "C", 2000, 1), "control"));
+        check("S3  an ISBN with odd characters is refused",
+                refused(() -> lib.addBook("12 34;", "T", "A", "C", 2000, 1), "letters, digits"));
+        check("S4  an absurd number of copies is refused",
+                refused(() -> lib.addBook("S4", "T", "A", "C", 2000, Library.MAX_COPIES + 1), "at most"));
+        check("S5  moving the date forward by a huge number is refused",
+                refused(() -> lib.advanceDays(Integer.MAX_VALUE), "at most"));
+
+        Path dir = Files.createTempDirectory("lms-safety");
+        Library live = SeedData.create(DAY);
+        DataStore.save(live, dir);
+        live.addBorrower("S6", "Sam", "");
+        live.borrow("S6", "9780061120084");
+        DataStore.appendJournal(live, dir);
+        Files.writeString(dir.resolve("journal.txt"), "ADVANCE|3", java.nio.file.StandardOpenOption.APPEND); // killed mid-write: no newline
+        Library back = DataStore.load(dir);
+        check("S6  a half-written last journal line is skipped, the rest is kept",
+                state(live).equals(state(back)) && DataStore.takeWarning() != null);
+
+        Path dir2 = Files.createTempDirectory("lms-stale");
+        Library l2 = SeedData.create(DAY);
+        DataStore.save(l2, dir2);
+        l2.advanceDays(2);
+        DataStore.save(l2, dir2); // snapshot 2 includes the move; the journal is gone
+        Files.writeString(dir2.resolve("journal.txt"), "SNAPSHOT|1\nADVANCE|2\n"); // an old journal left behind
+        check("S7  an old journal next to a newer snapshot is ignored, not applied twice",
+                DataStore.load(dir2).getToday().equals(l2.getToday()));
+
+        Path dir3 = Files.createTempDirectory("lms-damaged");
+        DataStore.save(SeedData.create(DAY), dir3);
+        Files.writeString(dir3.resolve("books.txt"), "9780000000001|Only|Three\n");
+        check("S8  a damaged save is refused with the file and line named",
+                loadFails(dir3, "books.txt (line 1)"));
+
+        Path dir4 = Files.createTempDirectory("lms-counts");
+        DataStore.save(SeedData.create(DAY), dir4);
+        String books = Files.readString(dir4.resolve("books.txt"));
+        int nl = books.indexOf('\n');
+        String[] f = books.substring(0, nl).split("\\|", -1);
+        f[6] = "-5"; // negative copies on the shelf
+        Files.writeString(dir4.resolve("books.txt"), String.join("|", f) + books.substring(nl));
+        check("S9  copy counts that do not add up are refused", loadFails(dir4, "damaged"));
+
+        Path moved = DataStore.backup(dir4, "test");
+        check("S10 backup moves the data folder aside instead of deleting it",
+                moved != null && Files.exists(moved.resolve("books.txt")) && !Files.exists(dir4));
+
+        boolean noTemp = true;
+        try (var files = Files.newDirectoryStream(dir)) {
+            for (Path p : files) if (p.getFileName().toString().endsWith(".tmp")) noTemp = false;
+        }
+        DataStore.save(live, dir);
+        try (var files = Files.newDirectoryStream(dir)) {
+            for (Path p : files) if (p.getFileName().toString().endsWith(".tmp")) noTemp = false;
+        }
+        check("S11 saving leaves no temporary files behind", noTemp);
+
+        // the faster structures against slow, obviously correct references
+        Random r = new Random(7);
+        HashTable<Integer, Integer> table = new HashTable<>(2);
+        HashMap<Integer, Integer> ref = new HashMap<>();
+        boolean same = true;
+        for (int i = 0; i < 20000; i++) {
+            int k = r.nextInt(3000) * 1024; // keys that agree in their low bits: a hard case for a masked table
+            switch (r.nextInt(3)) {
+                case 0 -> { table.put(k, i); ref.put(k, i); }
+                case 1 -> same &= java.util.Objects.equals(table.remove(k), ref.remove(k));
+                default -> same &= java.util.Objects.equals(table.get(k), ref.get(k));
+            }
+            same &= table.size() == ref.size();
+        }
+        check("S12 hash table matches HashMap over 20,000 random puts/removes/gets (with resizing)", same);
+
+        boolean sortedOk = true;
+        for (int round = 0; round < 300 && sortedOk; round++) {
+            int n = r.nextInt(60);
+            DynamicArray<int[]> arr = new DynamicArray<>();
+            List<int[]> list = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                int[] pair = {r.nextInt(8), i}; // small keys = many ties; i records the original order
+                arr.add(pair);
+                list.add(pair);
+            }
+            Collections.sort(list, Comparator.comparingInt(a -> a[0])); // stable reference
+            DynamicArray<int[]> mine = MergeSort.sort(arr, Comparator.comparingInt(a -> a[0]));
+            for (int i = 0; i < n; i++) sortedOk &= mine.get(i) == list.get(i);
+        }
+        check("S13 merge sort (with its shortcuts) gives the same stable order as a reference sort", sortedOk);
+
+        Library a = SeedData.create(DAY);
+        a.addBook("S14A", "Some Kings", "Ing Smith", "Fiction", 2000, 1);
+        a.addBook("S14B", "Ring", "King Tolkien", "Fiction", 2000, 1);
+        check("S14 author search falls back to a scan when the word index finds nothing",
+                a.searchByAuthor("ing tolk").size() == 1 && a.searchByAuthor("ing tolk").get(0).getIsbn().equals("S14B"));
+        a.addBook("S15", "Mga Kuwento", "Jos\u00e9 Rizal", "Filipiniana", 1890, 1);
+        check("S15 author words keep accented letters", a.searchByAuthor("jos\u00e9").size() == 1);
+
+        boolean heapOk = true;
+        MinHeap<Integer> heap = new MinHeap<Integer>(Comparator.<Integer>naturalOrder());
+        List<Integer> refHeap = new ArrayList<>();
+        for (int i = 0; i < 5000; i++) {
+            if (r.nextInt(3) < 2 || refHeap.isEmpty()) {
+                int v = i * 7919 % 100003 + i; // distinct values (the heap is indexed by value)
+                heap.insert(v);
+                refHeap.add(v);
+            } else if (r.nextBoolean()) {
+                Collections.sort(refHeap);
+                heapOk &= heap.poll().equals(refHeap.remove(0));
+            } else {
+                Integer victim = refHeap.remove(r.nextInt(refHeap.size()));
+                heapOk &= heap.remove(victim);
+            }
+            heapOk &= heap.size() == refHeap.size();
+        }
+        check("S16 heap (single-move sifting) matches a sorted list over 5,000 random inserts, polls and removes", heapOk);
+    }
+
+    static boolean loadFails(Path dir, String messagePart) {
+        try {
+            DataStore.load(dir);
+            return false;
+        } catch (IOException e) {
+            return e.getMessage().contains(messagePart);
+        }
     }
 
     // =====================================================================

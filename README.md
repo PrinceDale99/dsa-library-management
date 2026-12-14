@@ -102,7 +102,7 @@ dsa-library-management/
 │   ├── model/    Book, Borrower, Transaction
 │   ├── core/     Library (all rules and indexes), DataStore (saving), SeedData (demo data)
 │   └── app/      Main: the console menu
-├── test/         LibraryTests: 39 checks, no external libraries
+├── test/         LibraryTests: 55 checks, no external libraries
 ├── docs/         Full documentation and user guide
 ├── eclipse-launch/   Eclipse run configurations
 ├── run.bat, run.sh               build and run
@@ -129,13 +129,14 @@ run-tests.bat      (Windows)
 ./run-tests.sh     (macOS / Linux)
 ```
 
-`test/LibraryTests.java` runs 39 checks:
+`test/LibraryTests.java` runs 55 checks:
 
 - **20 functional tests** on the demo data: search, typo suggestions, sorting, the borrowing rules, fines, the reshelving order, recommendations, date ranges, undo, and save-and-reload.
 - **5 input validation tests:** blank fields, duplicate ISBNs, impossible years, and changes that would break the copy counts are refused with a message.
+- **16 safety checks:** over-long or odd input is refused; a half-written journal line is skipped; an old journal is not applied twice; a damaged or inconsistent save is refused with the file and line named; the faster hash table, heap and merge sort match slow reference versions on random data.
 - **14 data structure checks** that compare each structure and optimization with a slower, obviously correct version, for example the two-row edit distance against the full DP table on 3,000 random string pairs.
 
-All 39 pass.
+All 55 pass.
 
 ## Roadmap
 

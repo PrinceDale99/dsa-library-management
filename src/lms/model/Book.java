@@ -1,5 +1,7 @@
 package lms.model;
 
+import java.util.Locale;
+
 /**
  * A book title in the library. One Book can have several physical copies.
  *
@@ -37,7 +39,7 @@ public class Book {
 
     /** Key used in the AVL title index: lowercase title + separator + ISBN. */
     public String titleKey() {
-        return title.toLowerCase() + '\0' + isbn;
+        return title.toLowerCase(Locale.ROOT) + '\0' + isbn;
     }
 
     public int onLoan() {

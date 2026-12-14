@@ -13,7 +13,9 @@ package lms.ds;
  * Complexity (average): put / get / remove / containsKey ... O(1)
  * Worst case (all keys collide) ................................. O(n)
  * The table doubles when load factor (size / buckets) passes 0.75,
- * which keeps the chains short.
+ * which keeps the chains short. The bucket count is always a power of two,
+ * so the bucket index is a fast bit mask, and the hash code's high bits are
+ * mixed into the low bits first so similar keys do not pile into one bucket.
  */
 public class HashTable<K, V> {
 
@@ -29,10 +31,9 @@ public class HashTable<K, V> {
         }
     }
 
-    private static final double MAX_LOAD_FACTOR = 0.75;
-
     private Entry<K, V>[] buckets;
     private int size;
+    private int resizeAt; // size at which the table doubles (0.75 x buckets)
 
     public HashTable() {
         this(16);
@@ -40,42 +41,49 @@ public class HashTable<K, V> {
 
     @SuppressWarnings("unchecked")
     public HashTable(int capacity) {
-        buckets = (Entry<K, V>[]) new Entry[Math.max(4, capacity)];
+        int n = 4;
+        while (n < capacity && n < (1 << 29)) n <<= 1; // round up to a power of two
+        buckets = (Entry<K, V>[]) new Entry[n];
+        resizeAt = n - (n >> 2);
     }
 
-    /** Hash function: key's hashCode, made non-negative, modulo bucket count. */
-    private int indexFor(K key, int bucketCount) {
-        return (key.hashCode() & 0x7fffffff) % bucketCount;
+    /** Hash function: mix the high bits of hashCode into the low bits, then mask to the bucket count. */
+    private static int indexFor(Object key, int bucketCount) {
+        int h = key.hashCode();
+        h ^= (h >>> 16);
+        return h & (bucketCount - 1);
+    }
+
+    /** The entry for key, or null. */
+    private Entry<K, V> find(K key) {
+        for (Entry<K, V> e = buckets[indexFor(key, buckets.length)]; e != null; e = e.next) {
+            if (e.key.equals(key)) return e;
+        }
+        return null;
     }
 
     /** Inserts or replaces the value for key. */
     public void put(K key, V value) {
-        int idx = indexFor(key, buckets.length);
-        for (Entry<K, V> e = buckets[idx]; e != null; e = e.next) {
-            if (e.key.equals(key)) {
-                e.value = value; // key already exists: replace
-                return;
-            }
+        Entry<K, V> existing = find(key);
+        if (existing != null) {
+            existing.value = value; // key already exists: replace
+            return;
         }
+        int idx = indexFor(key, buckets.length);
         buckets[idx] = new Entry<>(key, value, buckets[idx]); // insert at head of chain
         size++;
-        if ((double) size / buckets.length > MAX_LOAD_FACTOR) {
+        if (size > resizeAt) {
             resize();
         }
     }
 
     public V get(K key) {
-        int idx = indexFor(key, buckets.length);
-        for (Entry<K, V> e = buckets[idx]; e != null; e = e.next) {
-            if (e.key.equals(key)) {
-                return e.value;
-            }
-        }
-        return null;
+        Entry<K, V> e = find(key);
+        return e == null ? null : e.value;
     }
 
     public boolean containsKey(K key) {
-        return get(key) != null;
+        return find(key) != null;
     }
 
     /** Removes key and returns its value, or null if it was not present. */
@@ -126,15 +134,20 @@ public class HashTable<K, V> {
         return out;
     }
 
-    /** Doubles the bucket array and re-inserts every entry (rehashing). */
+    /** Doubles the bucket array and relinks every entry (rehashing). No entry objects are re-created. */
     @SuppressWarnings("unchecked")
     private void resize() {
         Entry<K, V>[] old = buckets;
         buckets = (Entry<K, V>[]) new Entry[old.length * 2];
+        resizeAt = buckets.length - (buckets.length >> 2);
         for (Entry<K, V> bucket : old) {
-            for (Entry<K, V> e = bucket; e != null; e = e.next) {
+            Entry<K, V> e = bucket;
+            while (e != null) {
+                Entry<K, V> next = e.next;
                 int idx = indexFor(e.key, buckets.length);
-                buckets[idx] = new Entry<>(e.key, e.value, buckets[idx]);
+                e.next = buckets[idx];
+                buckets[idx] = e;
+                e = next;
             }
         }
     }

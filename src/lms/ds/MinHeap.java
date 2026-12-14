@@ -128,42 +128,44 @@ public class MinHeap<T> {
         }
     }
 
-    /** Moves the item at i up while it is smaller than its parent. */
+    /**
+     * Moves the item at i up until its parent is not larger. The item is held
+     * aside and the larger parents slide down into the gap, so each step is
+     * one move (and one position update) instead of a swap (two of each).
+     */
     private void siftUp(int i) {
+        T item = at(i);
         while (i > 0) {
             int parent = (i - 1) / 2;
-            if (comparator.compare(at(i), at(parent)) >= 0) break;
-            swap(i, parent);
+            if (comparator.compare(item, at(parent)) >= 0) break;
+            place(at(parent), i);
             i = parent;
         }
+        place(item, i);
     }
 
-    /** Moves the item at i down while a child is smaller than it. */
+    /** Moves the item at i down until both children are not smaller (same gap technique). */
     private void siftDown(int i) {
-        while (true) {
-            int left = 2 * i + 1;
-            int right = 2 * i + 2;
-            int smallest = i;
-            if (left < size && comparator.compare(at(left), at(smallest)) < 0) smallest = left;
-            if (right < size && comparator.compare(at(right), at(smallest)) < 0) smallest = right;
-            if (smallest == i) break;
-            swap(i, smallest);
-            i = smallest;
+        T item = at(i);
+        int half = size / 2; // indexes below this have at least one child
+        while (i < half) {
+            int child = 2 * i + 1;
+            if (child + 1 < size && comparator.compare(at(child + 1), at(child)) < 0) child++;
+            if (comparator.compare(at(child), item) >= 0) break;
+            place(at(child), i);
+            i = child;
         }
+        place(item, i);
+    }
+
+    /** Stores item in slot i and records where it is. */
+    private void place(T item, int i) {
+        heap[i] = item;
+        if (position != null) position.put(item, i);
     }
 
     @SuppressWarnings("unchecked")
     private T at(int i) {
         return (T) heap[i];
-    }
-
-    private void swap(int a, int b) {
-        Object tmp = heap[a];
-        heap[a] = heap[b];
-        heap[b] = tmp;
-        if (position != null) {
-            position.put(at(a), a);
-            position.put(at(b), b);
-        }
     }
 }

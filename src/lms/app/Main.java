@@ -26,6 +26,7 @@ import lms.model.Transaction;
 public class Main {
 
     private static final Path DATA_DIR = Path.of("data");
+    private static final int MAX_INPUT = Library.MAX_TEXT + 1; // one over the limit, so Library can still report "too long"
 
     private final Scanner in = new Scanner(System.in);
     private Library lib;
@@ -56,12 +57,29 @@ public class Main {
     }
 
     private Library loadOrSeed(boolean fresh) {
-        if (!fresh && DataStore.exists(DATA_DIR)) {
-            try {
-                return DataStore.load(DATA_DIR);
-            } catch (IOException | RuntimeException e) {
-                System.out.println("Could not read saved data (" + e.getMessage() + "). Starting with demo data.");
+        try {
+            if (DataStore.exists(DATA_DIR)) {
+                if (!fresh) {
+                    try {
+                        Library loaded = DataStore.load(DATA_DIR);
+                        String note = DataStore.takeWarning();
+                        if (note != null) System.out.println("  Note: " + note);
+                        return loaded;
+                    } catch (IOException | RuntimeException e) {
+                        System.out.println("Could not read saved data. " + e.getMessage());
+                        Path kept = DataStore.backup(DATA_DIR, "damaged");
+                        System.out.println("Your files were kept in " + kept + " and nothing was overwritten.");
+                        System.out.println("Starting with demo data.");
+                    }
+                } else {
+                    Path kept = DataStore.backup(DATA_DIR, "backup");
+                    System.out.println("Existing data was kept in " + kept + ".");
+                }
             }
+        } catch (IOException e) {
+            // Never overwrite saved data we could not set aside.
+            System.out.println("  ! Could not set the saved data aside (" + e.getMessage() + "). Nothing was changed. Exiting.");
+            System.exit(1);
         }
         Library seeded = SeedData.create(LocalDate.now());
         try {
@@ -433,7 +451,12 @@ public class Main {
     private String readLine(String prompt) {
         System.out.print(prompt);
         if (!in.hasNextLine()) return "0";
-        return in.nextLine().trim();
+        String line = in.nextLine().trim();
+        if (line.length() > MAX_INPUT) { // a huge paste: keep it small (Library refuses over-long fields anyway)
+            System.out.println("  ! Input too long; only the first " + MAX_INPUT + " characters were kept.");
+            line = line.substring(0, MAX_INPUT);
+        }
+        return line;
     }
 
     /** Returns null when the user just presses Enter. */

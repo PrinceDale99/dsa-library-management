@@ -2,6 +2,7 @@ package lms.core;
 
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.Locale;
 
 import lms.ds.ArrayStack;
 import lms.ds.AVLTree;
@@ -41,6 +42,13 @@ import lms.model.Transaction;
  */
 public class Library {
 
+    // Limits on what can be stored, so one bad or huge input cannot exhaust memory,
+    // overflow a number, or break the saved files.
+    public static final int MAX_TEXT = 200;      // longest title, author, category, name or contact
+    public static final int MAX_CODE = 32;       // longest ISBN or borrower ID
+    public static final int MAX_COPIES = 10_000; // most copies of one book
+    public static final int MAX_ADVANCE_DAYS = 3650;
+
     public enum SortField { TITLE, AUTHOR, YEAR, CATEGORY, AVAILABILITY }
 
     /** A "did you mean" result: a book and how many edits away its title is. */
@@ -68,6 +76,7 @@ public class Library {
 
     private LocalDate today;
     private int nextTransactionId = 1;
+    private long snapshotSeq = 0; // which snapshot the journal belongs to (see DataStore)
 
     // Change counters: a screen can redraw only the data whose counter moved
     // (ready for the planned v2 GUI; the console does not need them).
@@ -93,12 +102,13 @@ public class Library {
     // =====================================================================
 
     public Book addBook(String isbn, String title, String author, String category, int year, int copies) {
-        isbn = requireText(isbn, "ISBN");
+        isbn = requireCode(isbn, "ISBN");
         title = requireText(title, "Title");
         author = requireText(author, "Author");
         category = requireText(category, "Category");
         validateYear(year);
         if (copies < 1) throw new LibraryException("A book needs at least 1 copy.");
+        if (copies > MAX_COPIES) throw new LibraryException("A book can have at most " + MAX_COPIES + " copies.");
         if (booksByIsbn.containsKey(isbn)) {
             throw new LibraryException("A book with ISBN " + isbn + " already exists.");
         }
@@ -122,6 +132,7 @@ public class Library {
         if (author != null) author = requireText(author, "Author");
         if (category != null) category = requireText(category, "Category");
         if (year != -1) validateYear(year);
+        if (totalCopies > MAX_COPIES) throw new LibraryException("A book can have at most " + MAX_COPIES + " copies.");
         if (totalCopies != -1) {
             int outOfShelf = book.onLoan() + book.getInReshelving();
             if (totalCopies < Math.max(1, outOfShelf)) {
@@ -246,7 +257,7 @@ public class Library {
     private void indexBook(Book book) {
         titleIndex.insert(book.titleKey(), book);
 
-        String cat = book.getCategory().toLowerCase();
+        String cat = book.getCategory().toLowerCase(Locale.ROOT);
         AVLTree<Book> tree = categoryIndex.get(cat);
         if (tree == null) {
             tree = new AVLTree<>();
@@ -269,7 +280,7 @@ public class Library {
     private void unindexBook(Book book) {
         titleIndex.delete(book.titleKey());
 
-        String cat = book.getCategory().toLowerCase();
+        String cat = book.getCategory().toLowerCase(Locale.ROOT);
         AVLTree<Book> tree = categoryIndex.get(cat);
         if (tree != null) {
             tree.delete(book.titleKey());
@@ -291,7 +302,7 @@ public class Library {
     /** The distinct lower-case words of an author's name ("J.R.R. Tolkien" -> j, r, tolkien). */
     private static DynamicArray<String> authorWords(String author) {
         DynamicArray<String> out = new DynamicArray<>();
-        for (String w : author.toLowerCase().split("[^a-z0-9]+")) {
+        for (String w : author.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) { // letters and digits of any language
             if (!w.isEmpty() && !out.contains(w)) out.add(w);
         }
         return out;
@@ -318,7 +329,7 @@ public class Library {
 
     /** AVL prefix search: every title that starts with the text, alphabetical. */
     public DynamicArray<Book> searchByTitle(String text) {
-        String prefix = text.trim().toLowerCase();
+        String prefix = clip(text).toLowerCase(Locale.ROOT);
         if (prefix.isEmpty()) return titleIndex.inOrder();
         return titleIndex.prefixSearch(prefix);
     }
@@ -329,7 +340,7 @@ public class Library {
      * part of a title) and returns the closest few within a tolerance.
      */
     public DynamicArray<Suggestion> suggestTitles(String query, int max) {
-        String q = query.trim().toLowerCase();
+        String q = clip(query).toLowerCase(Locale.ROOT); // clipped: the work grows with the query length
         DynamicArray<Suggestion> candidates = new DynamicArray<>();
         if (q.isEmpty()) return candidates;
         int tolerance = Math.max(1, q.length() / 4);
@@ -338,7 +349,7 @@ public class Library {
             // One bounded DP run per title: it covers the whole title and every
             // prefix about as long as the query, and gives up early once the
             // title is clearly too far away.
-            int best = EditDistance.prefixDistanceWithin(q, b.getTitle().toLowerCase(), tolerance);
+            int best = EditDistance.prefixDistanceWithin(q, b.getTitle().toLowerCase(Locale.ROOT), tolerance);
             if (best <= tolerance) candidates.add(new Suggestion(b, best));
         }
         DynamicArray<Suggestion> sorted = MergeSort.sort(candidates, Comparator.comparingInt(Suggestion::distance));
@@ -352,11 +363,13 @@ public class Library {
      * Fast path: if the text contains a whole word of an author's name
      * ("orwell"), the author index (a hash table from word to books) gives the
      * candidates in O(1), and only those are checked.
-     * Fallback: for part of a word ("orw"), no index fits, so every book is
-     * checked once (linear search, O(n)).
+     * Fallback: for part of a word ("orw"), or when the fast path finds nothing
+     * ("ing tolk" for "King Tolkien"), every book is checked once (linear
+     * search, O(n)). So the index is only a shortcut; it never hides a match
+     * that the scan would find when the shortcut comes back empty.
      */
     public DynamicArray<Book> searchByAuthor(String text) {
-        String needle = text.trim().toLowerCase();
+        String needle = clip(text).toLowerCase(Locale.ROOT);
         DynamicArray<Book> out = new DynamicArray<>();
         if (needle.isEmpty()) return out;
 
@@ -367,9 +380,15 @@ public class Library {
                 candidates = list; // the smallest matching list is enough to check
             }
         }
-        Iterable<Book> pool = (candidates != null) ? candidates : catalog;
-        for (Book b : pool) {
-            if (b.getAuthor().toLowerCase().contains(needle)) out.add(b);
+        if (candidates != null) {
+            for (Book b : candidates) {
+                if (b.getAuthor().toLowerCase(Locale.ROOT).contains(needle)) out.add(b);
+            }
+        }
+        if (out.isEmpty()) { // nothing from the index: scan every book
+            for (Book b : catalog) {
+                if (b.getAuthor().toLowerCase(Locale.ROOT).contains(needle)) out.add(b);
+            }
         }
         return MergeSort.sort(out, byTitle());
     }
@@ -380,7 +399,7 @@ public class Library {
      * and lists its k books in order in O(k), without looking at other books.
      */
     public DynamicArray<Book> booksInCategory(String category) {
-        AVLTree<Book> tree = categoryIndex.get(category.trim().toLowerCase());
+        AVLTree<Book> tree = categoryIndex.get(clip(category).toLowerCase(Locale.ROOT));
         return tree == null ? new DynamicArray<>() : tree.inOrder();
     }
 
@@ -410,17 +429,17 @@ public class Library {
         return switch (field) {
             case TITLE -> byTitle;
             case AUTHOR -> MergeSort.sort(byTitle,
-                    Comparator.comparing((Book b) -> b.getAuthor().toLowerCase()));
+                    Comparator.comparing((Book b) -> b.getAuthor().toLowerCase(Locale.ROOT)));
             case YEAR -> MergeSort.sort(byTitle, Comparator.comparingInt(Book::getYear));
             case CATEGORY -> MergeSort.sort(byTitle,
-                    Comparator.comparing((Book b) -> b.getCategory().toLowerCase()));
+                    Comparator.comparing((Book b) -> b.getCategory().toLowerCase(Locale.ROOT)));
             case AVAILABILITY -> MergeSort.sort(byTitle,
                     Comparator.comparingInt(Book::getAvailableCopies).reversed());
         };
     }
 
     private static Comparator<Book> byTitle() {
-        return Comparator.comparing((Book b) -> b.getTitle().toLowerCase());
+        return Comparator.comparing((Book b) -> b.getTitle().toLowerCase(Locale.ROOT));
     }
 
     // =====================================================================
@@ -428,7 +447,7 @@ public class Library {
     // =====================================================================
 
     public Borrower addBorrower(String id, String name, String contact) {
-        id = requireText(id, "Borrower ID");
+        id = requireCode(id, "Borrower ID");
         name = requireText(name, "Name");
         contact = (contact == null || contact.isBlank()) ? "-" : requireText(contact, "Contact");
         if (borrowers.containsKey(id)) throw new LibraryException("Borrower ID " + id + " is already taken.");
@@ -445,7 +464,7 @@ public class Library {
 
     public DynamicArray<Borrower> borrowersByName() {
         return MergeSort.sort(borrowers.values(),
-                Comparator.comparing((Borrower b) -> b.getName().toLowerCase()));
+                Comparator.comparing((Borrower b) -> b.getName().toLowerCase(Locale.ROOT)));
     }
 
     // =====================================================================
@@ -591,6 +610,7 @@ public class Library {
 
     public void advanceDays(int days) {
         if (days < 1) throw new LibraryException("Enter at least 1 day.");
+        if (days > MAX_ADVANCE_DAYS) throw new LibraryException("Enter at most " + MAX_ADVANCE_DAYS + " days at a time.");
         today = today.plusDays(days);
         loanVersion++; // due dates and overdue status depend on today
         log("ADVANCE", days);
@@ -641,6 +661,41 @@ public class Library {
         return nextTransactionId;
     }
 
+    long getSnapshotSeq() { return snapshotSeq; }
+
+    void setSnapshotSeq(long seq) { this.snapshotSeq = seq; }
+
+    /**
+     * Checks that loaded data agrees with itself: every copy count is sensible,
+     * each book's copies on loan match its open loans, and the reshelving cart
+     * matches the books' cart counts. Run after loading, so a damaged or
+     * hand-edited save is refused instead of silently producing wrong totals.
+     */
+    void verifyIntegrity() {
+        HashTable<String, Integer> openLoans = new HashTable<>();
+        for (Transaction t : transactionLog) {
+            if (t.getFine() < 0) throw new LibraryException("Saved data is damaged: negative fine on loan " + t.getId() + ".");
+            if (t.isActive()) {
+                Integer c = openLoans.get(t.getIsbn());
+                openLoans.put(t.getIsbn(), c == null ? 1 : c + 1);
+            }
+        }
+        int cartTotal = 0;
+        for (Book b : catalog) {
+            if (b.getTotalCopies() < 1 || b.getAvailableCopies() < 0 || b.getInReshelving() < 0 || b.onLoan() < 0) {
+                throw new LibraryException("Saved data is damaged: bad copy counts for ISBN " + b.getIsbn() + ".");
+            }
+            Integer open = openLoans.get(b.getIsbn());
+            if ((open == null ? 0 : open) != b.onLoan()) {
+                throw new LibraryException("Saved data is damaged: loans do not match the copies out for ISBN " + b.getIsbn() + ".");
+            }
+            cartTotal += b.getInReshelving();
+        }
+        if (cartTotal != reshelvingCart.size()) {
+            throw new LibraryException("Saved data is damaged: the reshelving cart does not match the books.");
+        }
+    }
+
     /** Clears undo history (used after loading or seeding data). */
     public void clearUndo() {
         while (!undoStack.isEmpty()) undoStack.pop();
@@ -649,6 +704,9 @@ public class Library {
     // ---- loading (used by DataStore; skips validation and undo)
 
     void loadBook(Book book) {
+        if (booksByIsbn.containsKey(book.getIsbn())) {
+            throw new LibraryException("Saved data is damaged: ISBN " + book.getIsbn() + " appears twice.");
+        }
         insertBook(book);
     }
 
@@ -658,6 +716,9 @@ public class Library {
     }
 
     void loadBorrower(Borrower b) {
+        if (borrowers.containsKey(b.getId())) {
+            throw new LibraryException("Saved data is damaged: borrower " + b.getId() + " appears twice.");
+        }
         borrowers.put(b.getId(), b);
     }
 
@@ -685,10 +746,38 @@ public class Library {
         return b;
     }
 
+    /** Text field: not blank, at most MAX_TEXT characters, no '|' (the file separator) and no control characters. */
     private static String requireText(String s, String field) {
         if (s == null || s.isBlank()) throw new LibraryException(field + " cannot be empty.");
         if (s.contains("|")) throw new LibraryException(field + " cannot contain the '|' character.");
-        return s.trim();
+        s = s.trim();
+        if (s.length() > MAX_TEXT) throw new LibraryException(field + " is too long (at most " + MAX_TEXT + " characters).");
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isISOControl(s.charAt(i))) {
+                throw new LibraryException(field + " cannot contain control characters.");
+            }
+        }
+        return s;
+    }
+
+    /** An ISBN or borrower ID: letters, digits and '-' only, at most MAX_CODE characters. */
+    private static String requireCode(String s, String field) {
+        if (s == null || s.isBlank()) throw new LibraryException(field + " cannot be empty.");
+        s = s.trim();
+        if (s.length() > MAX_CODE) throw new LibraryException(field + " is too long (at most " + MAX_CODE + " characters).");
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-';
+            if (!ok) throw new LibraryException(field + " can only contain letters, digits and '-'.");
+        }
+        return s;
+    }
+
+    /** Trims a search text and cuts it to MAX_TEXT characters, so a huge paste cannot make a search slow. */
+    private static String clip(String s) {
+        if (s == null) return "";
+        s = s.trim();
+        return s.length() > MAX_TEXT ? s.substring(0, MAX_TEXT) : s;
     }
 
     private void validateYear(int year) {

@@ -54,9 +54,7 @@ public class DynamicArray<T> implements Iterable<T> {
     public T removeAt(int index) {
         checkIndex(index);
         T removed = get(index);
-        for (int i = index; i < size - 1; i++) {
-            data[i] = data[i + 1];
-        }
+        System.arraycopy(data, index + 1, data, index, size - index - 1); // shift left in one block move
         data[--size] = null;
         return removed;
     }
@@ -103,17 +101,14 @@ public class DynamicArray<T> implements Iterable<T> {
     /** Returns a shallow copy (same elements, new array). */
     public DynamicArray<T> copy() {
         DynamicArray<T> c = new DynamicArray<>(Math.max(1, size));
-        for (int i = 0; i < size; i++) {
-            c.add(get(i));
-        }
+        System.arraycopy(data, 0, c.data, 0, size);
+        c.size = size;
         return c;
     }
 
     private void grow() {
         Object[] bigger = new Object[data.length * 2];
-        for (int i = 0; i < size; i++) {
-            bigger[i] = data[i];
-        }
+        System.arraycopy(data, 0, bigger, 0, size);
         data = bigger;
     }
 

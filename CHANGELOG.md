@@ -5,6 +5,17 @@
 - Java Swing window on top of the same `Library` class: tabs for books, borrowers, borrowing and returning, and reports.
 - The window will redraw only the tables whose data changed, using the change counters `Library` already exposes.
 
+## v1.1: security and speed
+
+- Saved data is never overwritten when it cannot be read or when `--fresh` is used: the old folder is moved aside first.
+- Crash-safe saving: temporary files and atomic rename, snapshot numbers so an old journal is not applied twice, flushed journal writes, and a half-written last journal line is skipped.
+- Loading checks every line and the totals (loans, cart, copy counts) and names the file and line when something is wrong.
+- Input limits: text length, ISBN and ID characters, copies and date jump; control characters refused.
+- Author search no longer misses a match when the word index finds nothing, and accented letters count as letters.
+- Case changes use `Locale.ROOT`.
+- Faster: merge sort (about 2.4x on 1,000,000 numbers), array remove and copy (block copy), heap sifting, hash table rehashing.
+- 16 new checks (55 in total).
+
 ## v1.0
 
 The console version, with every core feature.
