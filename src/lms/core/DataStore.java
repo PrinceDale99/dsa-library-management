@@ -7,7 +7,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.util.Comparator;
-import java.util.List;
 
 import lms.ds.DynamicArray;
 import lms.ds.MergeSort;
@@ -159,10 +158,14 @@ public final class DataStore {
         return lib;
     }
 
-    private static List<String> lines(Path file) throws IOException {
-        if (!Files.exists(file)) return List.of();
-        return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-                .filter(l -> !l.isBlank()).toList();
+    /** Reads the non-blank lines of a file into our own DynamicArray (the file API hands back a java.util list, copied once here). */
+    private static DynamicArray<String> lines(Path file) throws IOException {
+        DynamicArray<String> out = new DynamicArray<>();
+        if (!Files.exists(file)) return out;
+        for (String l : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            if (!l.isBlank()) out.add(l);
+        }
+        return out;
     }
 
     private static void write(Path file, String content) throws IOException {
