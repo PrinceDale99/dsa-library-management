@@ -8,7 +8,7 @@ DSA Final Project, Group 2. Version 1.0 (console).
 4. [Scope and Limitations](#4-scope-and-limitations)
 5. [Data Structures Used](#5-data-structures-used)
 6. [Algorithms Used](#6-algorithms-used)
-7. [Pseudocode](#7-pseudocode)
+7. [Pseudocode and Flowcharts](#7-pseudocode) (flowcharts in 7.11)
 8. [Complexity Analysis](#8-complexity-analysis)
 9. [Program Implementation](#9-program-implementation)
 10. [Testing and Results](#10-testing-and-results)
@@ -254,6 +254,228 @@ ON START
     for each line in data/journal.txt do
         call the matching Library method (ADDBOOK, EDIT, DELETE, UNDO,
         ADDBORROWER, BORROW, RETURN, RESHELVE, ADVANCE)
+```
+
+### 7.11 Flowcharts
+
+The flowcharts follow the real code in `Library` and `DataStore`. Red boxes are refusals: the program shows a message and **changes nothing** (every check runs before the first change). Green boxes are the steps that change data. The text after each box names the data structure used and its cost.
+
+#### 7.11.1 Borrow a book (`Library.borrow`)
+
+```mermaid
+flowchart TD
+    start([Start: borrower ID and ISBN]) --> b1{"Borrower exists?<br/>HashTable get, O(1)"}
+    b1 -- No --> e1["Refuse: No borrower with that ID"]
+    b1 -- Yes --> b2{"Book exists?<br/>HashTable get, O(1)"}
+    b2 -- No --> e2["Refuse: No book with that ISBN"]
+    b2 -- Yes --> b3{"At least 1 copy<br/>on the shelf?"}
+    b3 -- No --> e3["Refuse: no copy on the shelf"]
+    b3 -- Yes --> b4{"Borrower has fewer<br/>than 3 active loans?"}
+    b4 -- No --> e4["Refuse: limit of 3 books"]
+    b4 -- Yes --> b5{"Any active loan overdue?<br/>checks at most 3 loans"}
+    b5 -- Yes --> e5["Refuse: return the overdue book first"]
+    b5 -- No --> b6{"Already holds a copy<br/>of this book?<br/>HashTable get, O(1)"}
+    b6 -- Yes --> e6["Refuse: already has this book"]
+    b6 -- No --> s1["Create the loan:<br/>due date = today + 14 days"]
+    s1 --> s2["Graph: link this book to every book<br/>in the borrower's history, O(history)"]
+    s2 --> s3["Append to the transaction log<br/>DynamicArray, O(1)"]
+    s3 --> s4["Append to the borrower's history<br/>linked list tail, O(1)"]
+    s4 --> s5["Add to the borrower's active loans<br/>HashTable put, O(1)"]
+    s5 --> s6["Insert into the due-date heap<br/>MinHeap, O(log n)"]
+    s6 --> s7["Shelf copies of the book minus 1"]
+    s7 --> s8["Append BORROW line to the journal"]
+    s8 --> done([Done: show the due date])
+
+    classDef refuse fill:#fde2e2,stroke:#c0392b,color:#000
+    classDef change fill:#e2f5e3,stroke:#2e8b3d,color:#000
+    class e1,e2,e3,e4,e5,e6 refuse
+    class s1,s2,s3,s4,s5,s6,s7,s8 change
+```
+
+#### 7.11.2 Return a book and reshelve it (`Library.returnBook`, `Library.reshelve`)
+
+```mermaid
+flowchart TD
+    start([Start: borrower ID and ISBN]) --> r1{"Borrower exists?"}
+    r1 -- No --> e1["Refuse: No borrower with that ID"]
+    r1 -- Yes --> r2{"Borrower has an active loan<br/>for this ISBN?<br/>HashTable get, O(1)"}
+    r2 -- No --> e2["Refuse: no active loan for this ISBN"]
+    r2 -- Yes --> r3["Mark the loan returned today"]
+    r3 --> r4{"Returned after<br/>the due date?"}
+    r4 -- Yes --> r5["Fine = days late x PHP 5"]
+    r4 -- No --> r6["Fine = 0"]
+    r5 --> r7
+    r6 --> r7["Remove from the borrower's active loans<br/>HashTable remove, O(1)"]
+    r7 --> r8["Remove from the due-date heap<br/>indexed MinHeap, O(log n)"]
+    r8 --> r9["Book: copy goes to 'in reshelving' count<br/>not yet on the shelf"]
+    r9 --> r10["Enqueue the book in the reshelving cart<br/>LinkedQueue, O(1)"]
+    r10 --> r11["Append RETURN line to the journal"]
+    r11 --> wait([Book waits in the cart])
+    wait --> h1["Staff choose how many to reshelve"]
+    h1 --> h2{"Cart empty or<br/>count reached?"}
+    h2 -- No --> h3["Dequeue the oldest book<br/>first returned, first reshelved"]
+    h3 --> h4["Move one copy from the cart to the shelf"]
+    h4 --> h2
+    h2 -- Yes --> h5["Append RESHELVE line to the journal"]
+    h5 --> done([Done])
+
+    classDef refuse fill:#fde2e2,stroke:#c0392b,color:#000
+    classDef change fill:#e2f5e3,stroke:#2e8b3d,color:#000
+    class e1,e2 refuse
+    class r3,r5,r6,r7,r8,r9,r10,r11,h3,h4,h5 change
+```
+
+#### 7.11.3 Search by title with "Did you mean...?" (`searchByTitle`, `suggestTitles`)
+
+```mermaid
+flowchart TD
+    start([Start: text typed by the user]) --> t1["Trim, cut to 200 characters, make lower case"]
+    t1 --> t2{"Text empty?"}
+    t2 -- Yes --> t3["Return every book A to Z<br/>AVL in-order walk, O(n)"]
+    t2 -- No --> t4["AVL prefix search:<br/>titles that start with the text<br/>O(log n + k)"]
+    t4 --> t5{"Any match?"}
+    t5 -- Yes --> t6([Show the matching books A to Z])
+    t5 -- No --> t7["Tolerance = max of 1 and length / 4"]
+    t7 --> t8["For each title: edit distance between the text<br/>and the title's start<br/>DP with 2 rows, stops early when too far"]
+    t8 --> t9{"Distance within<br/>the tolerance?"}
+    t9 -- Yes --> t10["Keep as a suggestion"]
+    t9 -- No --> t11["Skip the title"]
+    t10 --> t12{"More titles?"}
+    t11 --> t12
+    t12 -- Yes --> t8
+    t12 -- No --> t13["Merge sort suggestions by distance<br/>stable, O(k log k)"]
+    t13 --> t14([Show the closest 3 as Did you mean])
+    t3 --> t6
+```
+
+#### 7.11.4 Search by author (`Library.searchByAuthor`)
+
+```mermaid
+flowchart TD
+    start([Start: text typed by the user]) --> a1["Trim, cut to 200 characters, make lower case"]
+    a1 --> a2{"Text empty?"}
+    a2 -- Yes --> a3([Return nothing])
+    a2 -- No --> a4["Split the text into words"]
+    a4 --> a5["Look up each word in the author index<br/>HashTable, O(1) per word"]
+    a5 --> a6{"Any word found?"}
+    a6 -- Yes --> a7["Take the shortest matching list as candidates"]
+    a7 --> a8["Keep candidates whose author contains the text"]
+    a6 -- No --> a9
+    a8 --> a10{"Any book kept?"}
+    a10 -- Yes --> a11
+    a10 -- No --> a9["Fallback: check every book's author<br/>linear scan, O(n)<br/>handles part of a word, like orw"]
+    a9 --> a11["Merge sort the result by title"]
+    a11 --> a12([Show the books])
+```
+
+#### 7.11.5 Add, edit, delete and undo books (`Library` book operations)
+
+```mermaid
+flowchart TD
+    start([Choose a book action]) --> k1{"Which action?"}
+
+    k1 -- Add --> a1{"Fields valid?<br/>not blank, length, no pipe or control<br/>characters, year, copies 1 to 10,000"}
+    a1 -- No --> ea["Refuse with a message"]
+    a1 -- Yes --> a2{"ISBN already used?<br/>HashTable, O(1)"}
+    a2 -- Yes --> ea
+    a2 -- No --> a3["Insert into every index:<br/>ISBN hash, title AVL, category AVL,<br/>author index, catalog array, graph"]
+    a3 --> a4["Push ADD on the undo stack"]
+
+    k1 -- Edit --> d1{"Book exists and new values valid?<br/>total copies at least the copies out"}
+    d1 -- No --> ea
+    d1 -- Yes --> d2["Remove from the title, category<br/>and author indexes"]
+    d2 --> d3["Change the fields"]
+    d3 --> d4["Put back into the indexes"]
+    d4 --> d5["Push EDIT with the old values<br/>on the undo stack"]
+
+    k1 -- Delete --> x1{"Book exists with no copies<br/>on loan or in the cart?"}
+    x1 -- No --> ea
+    x1 -- Yes --> x2["Remove from every index,<br/>remember its graph neighbours"]
+    x2 --> x3["Push DELETE with a copy<br/>on the undo stack"]
+
+    k1 -- Undo --> u1{"Undo stack empty?"}
+    u1 -- Yes --> ea
+    u1 -- No --> u2["Pop the most recent action<br/>stack: last in, first out"]
+    u2 --> u3{"Still safe to undo?<br/>no copies out, ISBN not reused"}
+    u3 -- No --> u4["Put the action back and refuse"]
+    u3 -- Yes --> u5["Reverse it: remove the added book,<br/>restore the deleted book,<br/>or restore the old values"]
+
+    a4 --> j["Append the change to the journal"]
+    d5 --> j
+    x3 --> j
+    u5 --> j
+    j --> done([Done])
+
+    classDef refuse fill:#fde2e2,stroke:#c0392b,color:#000
+    class ea,u4 refuse
+```
+
+#### 7.11.6 Overdue report and "readers also borrowed" (`overdueLoans`, `recommendations`)
+
+```mermaid
+flowchart TD
+    subgraph Overdue["Overdue report"]
+        o1([Start]) --> o2["Start at the top of the due-date heap"]
+        o2 --> o3["Take the loan with the earliest due date<br/>not yet read<br/>small helper heap, O(log k)"]
+        o3 --> o4{"Due date before today?"}
+        o4 -- Yes --> o5["Add to the report,<br/>queue its two children"]
+        o5 --> o6{"Anything left to read?"}
+        o6 -- Yes --> o3
+        o6 -- No --> o7
+        o4 -- No --> o7(["Stop: every later loan is due later.<br/>Show the report, most overdue first"])
+    end
+
+    subgraph Recs["Readers also borrowed (BFS)"]
+        g1([Start: ISBN]) --> g2["Distance of the start book = 0<br/>put it in the queue"]
+        g2 --> g3{"Queue empty?"}
+        g3 -- Yes --> g8(["Show the books found, nearest first"])
+        g3 -- No --> g4["Take the first book from the queue"]
+        g4 --> g5{"Its distance is 2<br/>or more?"}
+        g5 -- Yes --> g3
+        g5 -- No --> g6["For each neighbour not seen yet:<br/>distance + 1, add to the result and the queue"]
+        g6 --> g3
+    end
+```
+
+#### 7.11.7 Starting the program, loading and saving (`Main`, `DataStore`)
+
+```mermaid
+flowchart TD
+    start([Program starts]) --> p1{"Saved data exists<br/>in the data folder?"}
+    p1 -- No --> seed
+    p1 -- Yes --> p2{"Started with --fresh?"}
+    p2 -- Yes --> p3["Move the old folder aside as<br/>data-backup-time<br/>never delete it"]
+    p3 --> p3b{"Moved?"}
+    p3b -- No --> halt([Stop: nothing was changed])
+    p3b -- Yes --> seed
+    p2 -- No --> l1["Read meta, books, borrowers,<br/>transactions and cart files<br/>every line checked"]
+    l1 --> l2{"All lines valid?"}
+    l2 -- No --> bad
+    l2 -- Yes --> l3{"Totals agree?<br/>copies out = open loans,<br/>cart = cart counts, no duplicates"}
+    l3 -- No --> bad
+    l3 -- Yes --> l4{"Journal present?"}
+    l4 -- No --> ready
+    l4 -- Yes --> l5{"Journal's snapshot number<br/>equals the snapshot's?"}
+    l5 -- No --> l6["Ignore the old journal<br/>already inside the snapshot"]
+    l6 --> ready
+    l5 -- Yes --> l7["Drop a half-written last line<br/>no newline at the end"]
+    l7 --> l8["Replay each line through the normal<br/>Library methods"]
+    l8 --> l9{"Every line accepted?"}
+    l9 -- No --> bad
+    l9 -- Yes --> ready
+    bad["Move the folder aside as<br/>data-damaged-time and tell the user"] --> seed
+    seed["Create the demo data<br/>and save a first snapshot"] --> ready
+    ready(["Show the main menu"]) --> m1["User does an action"]
+    m1 --> m2["Append the change to journal.txt<br/>and flush it to disk, O(1)"]
+    m2 --> m3{"Exit?"}
+    m3 -- No --> m1
+    m3 -- Yes --> m4["Write every file to a .tmp file<br/>and flush it"]
+    m4 --> m5["Rename the .tmp files into place<br/>meta.txt last, new snapshot number"]
+    m5 --> m6["Delete the journal"]
+    m6 --> end1([Goodbye])
+
+    classDef refuse fill:#fde2e2,stroke:#c0392b,color:#000
+    class halt,bad refuse
 ```
 
 ## 8. Complexity Analysis

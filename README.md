@@ -148,7 +148,7 @@ All 55 pass.
 
 ## Documentation
 
-- [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md): the full project documentation (problem, objectives, scope, data structures, algorithms, pseudocode, complexity, implementation, testing).
+- [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md): the full project documentation (problem, objectives, scope, data structures, algorithms, pseudocode, 7 detailed flowcharts, complexity, implementation, testing).
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md): every menu option, and a demo script.
 - [CHANGELOG.md](CHANGELOG.md): what is in each version.
 

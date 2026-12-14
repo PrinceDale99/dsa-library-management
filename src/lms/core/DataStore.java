@@ -69,9 +69,9 @@ public final class DataStore {
 
     /** Returns the note left by the last load() and clears it. */
     public static String takeWarning() {
-        String w = warning;
+        String note = warning;
         warning = null;
-        return w;
+        return note;
     }
 
     /**
@@ -88,33 +88,33 @@ public final class DataStore {
 
     public static void save(Library lib, Path dir) throws IOException {
         Files.createDirectories(dir);
-        long seq = lib.getSnapshotSeq() + 1;
+        long snapshotNumber = lib.getSnapshotSeq() + 1;
 
         StringBuilder books = new StringBuilder();
-        for (Book b : lib.allBooks()) {
-            books.append(b.getIsbn()).append('|').append(b.getTitle()).append('|').append(b.getAuthor()).append('|')
-                 .append(b.getCategory()).append('|').append(b.getYear()).append('|').append(b.getTotalCopies()).append('|')
-                 .append(b.getAvailableCopies()).append('|').append(b.getInReshelving()).append('\n');
+        for (Book book : lib.allBooks()) {
+            books.append(book.getIsbn()).append('|').append(book.getTitle()).append('|').append(book.getAuthor()).append('|')
+                 .append(book.getCategory()).append('|').append(book.getYear()).append('|').append(book.getTotalCopies()).append('|')
+                 .append(book.getAvailableCopies()).append('|').append(book.getInReshelving()).append('\n');
         }
         StringBuilder borrowers = new StringBuilder();
-        for (Borrower b : lib.borrowersByName()) {
-            borrowers.append(b.getId()).append('|').append(b.getName()).append('|').append(b.getContact()).append('\n');
+        for (Borrower borrower : lib.borrowersByName()) {
+            borrowers.append(borrower.getId()).append('|').append(borrower.getName()).append('|').append(borrower.getContact()).append('\n');
         }
-        StringBuilder txs = new StringBuilder();
-        for (Transaction t : lib.allTransactions()) {
-            txs.append(t.getId()).append('|').append(t.getIsbn()).append('|').append(t.getBorrowerId()).append('|')
-               .append(t.getBorrowDate()).append('|').append(t.getDueDate()).append('|')
-               .append(t.getReturnDate() == null ? "-" : t.getReturnDate().toString()).append('|')
-               .append(t.getFine()).append('\n');
+        StringBuilder loanLines = new StringBuilder();
+        for (Transaction transaction : lib.allTransactions()) {
+            loanLines.append(transaction.getId()).append('|').append(transaction.getIsbn()).append('|').append(transaction.getBorrowerId()).append('|')
+               .append(transaction.getBorrowDate()).append('|').append(transaction.getDueDate()).append('|')
+               .append(transaction.getReturnDate() == null ? "-" : transaction.getReturnDate().toString()).append('|')
+               .append(transaction.getFine()).append('\n');
         }
         StringBuilder cart = new StringBuilder();
-        for (Book b : lib.cartContents()) cart.append(b.getIsbn()).append('\n'); // keeps the queue order
-        String meta = lib.getToday() + "|" + lib.getNextTransactionId() + "|" + seq + "\n";
+        for (Book book : lib.cartContents()) cart.append(book.getIsbn()).append('\n'); // keeps the queue order
+        String meta = lib.getToday() + "|" + lib.getNextTransactionId() + "|" + snapshotNumber + "\n";
 
         // 1. write everything to temporary files first, so the old snapshot stays whole until now
         writeTemp(dir, "books.txt", books.toString());
         writeTemp(dir, "borrowers.txt", borrowers.toString());
-        writeTemp(dir, "transactions.txt", txs.toString());
+        writeTemp(dir, "transactions.txt", loanLines.toString());
         writeTemp(dir, "cart.txt", cart.toString());
         writeTemp(dir, "meta.txt", meta);
         // 2. rename them into place; meta.txt last, because it names the snapshot number
@@ -125,7 +125,7 @@ public final class DataStore {
         commit(dir, "meta.txt");
 
         Files.deleteIfExists(dir.resolve("journal.txt")); // the snapshot now includes it
-        lib.setSnapshotSeq(seq);
+        lib.setSnapshotSeq(snapshotNumber);
         lib.markSaved();
         restrictAccess(dir);
     }
@@ -136,40 +136,40 @@ public final class DataStore {
         if (ops.isEmpty()) return;
         Files.createDirectories(dir);
         Path journal = dir.resolve("journal.txt");
-        StringBuilder sb = new StringBuilder();
+        StringBuilder journalText = new StringBuilder();
         if (!Files.exists(journal) || Files.size(journal) == 0) {
-            sb.append(JOURNAL_HEADER).append(lib.getSnapshotSeq()).append('\n');
+            journalText.append(JOURNAL_HEADER).append(lib.getSnapshotSeq()).append('\n');
         }
-        for (String op : ops) sb.append(op).append('\n');
-        byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
-        try (FileChannel ch = FileChannel.open(journal, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-            ByteBuffer buf = ByteBuffer.wrap(bytes);
-            while (buf.hasRemaining()) ch.write(buf);
-            ch.force(true); // on disk before we carry on: a crash cannot lose a change we reported as done
+        for (String operation : ops) journalText.append(operation).append('\n');
+        byte[] bytes = journalText.toString().getBytes(StandardCharsets.UTF_8);
+        try (FileChannel channel = FileChannel.open(journal, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            ByteBuffer buffer = ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) channel.write(buffer);
+            channel.force(true); // on disk before we carry on: a crash cannot lose a change we reported as done
         }
         restrictAccess(dir);
     }
 
     /** Re-applies one journal line through the normal Library method. */
     private static void replay(Library lib, String line) {
-        String[] f = line.split("\\|", -1);
-        switch (f[0]) {
-            case "ADDBOOK" -> lib.addBook(f[1], f[2], f[3], f[4], Integer.parseInt(f[5]), Integer.parseInt(f[6]));
-            case "EDIT" -> lib.editBook(f[1], orNull(f[2]), orNull(f[3]), orNull(f[4]),
-                    Integer.parseInt(f[5]), Integer.parseInt(f[6]));
-            case "DELETE" -> lib.deleteBook(f[1]);
+        String[] parts = line.split("\\|", -1);
+        switch (parts[0]) {
+            case "ADDBOOK" -> lib.addBook(parts[1], parts[2], parts[3], parts[4], Integer.parseInt(parts[5]), Integer.parseInt(parts[6]));
+            case "EDIT" -> lib.editBook(parts[1], orNull(parts[2]), orNull(parts[3]), orNull(parts[4]),
+                    Integer.parseInt(parts[5]), Integer.parseInt(parts[6]));
+            case "DELETE" -> lib.deleteBook(parts[1]);
             case "UNDO" -> lib.undo();
-            case "ADDBORROWER" -> lib.addBorrower(f[1], f[2], f[3]);
-            case "BORROW" -> lib.borrow(f[1], f[2]);
-            case "RETURN" -> lib.returnBook(f[1], f[2]);
-            case "RESHELVE" -> lib.reshelve(Integer.parseInt(f[1]));
-            case "ADVANCE" -> lib.advanceDays(Integer.parseInt(f[1]));
-            default -> throw new IllegalStateException("unknown operation " + f[0]);
+            case "ADDBORROWER" -> lib.addBorrower(parts[1], parts[2], parts[3]);
+            case "BORROW" -> lib.borrow(parts[1], parts[2]);
+            case "RETURN" -> lib.returnBook(parts[1], parts[2]);
+            case "RESHELVE" -> lib.reshelve(Integer.parseInt(parts[1]));
+            case "ADVANCE" -> lib.advanceDays(Integer.parseInt(parts[1]));
+            default -> throw new IllegalStateException("unknown operation " + parts[0]);
         }
     }
 
-    private static String orNull(String s) {
-        return s.isEmpty() ? null : s;
+    private static String orNull(String text) {
+        return text.isEmpty() ? null : text;
     }
 
     /**
@@ -186,42 +186,42 @@ public final class DataStore {
             String[] meta = Files.readString(dir.resolve(file), StandardCharsets.UTF_8).trim().split("\\|");
             Library lib = new Library(LocalDate.parse(meta[0]));
             lib.loadClock(LocalDate.parse(meta[0]), Integer.parseInt(meta[1]));
-            long seq = meta.length > 2 ? Long.parseLong(meta[2]) : 0; // older saves have no number
-            lib.setSnapshotSeq(seq);
+            long snapshotNumber = meta.length > 2 ? Long.parseLong(meta[2]) : 0; // older saves have no number
+            lib.setSnapshotSeq(snapshotNumber);
 
             file = "books.txt";
             lineNo = 0;
             for (String line : lines(dir.resolve(file))) {
                 lineNo++;
-                String[] f = fields(line, 8);
-                Book b = new Book(f[0], f[1], f[2], f[3], Integer.parseInt(f[4]), Integer.parseInt(f[5]));
-                b.setAvailableCopies(Integer.parseInt(f[6]));
-                b.setInReshelving(Integer.parseInt(f[7]));
-                lib.loadBook(b);
+                String[] parts = fields(line, 8);
+                Book book = new Book(parts[0], parts[1], parts[2], parts[3], Integer.parseInt(parts[4]), Integer.parseInt(parts[5]));
+                book.setAvailableCopies(Integer.parseInt(parts[6]));
+                book.setInReshelving(Integer.parseInt(parts[7]));
+                lib.loadBook(book);
             }
 
             file = "borrowers.txt";
             lineNo = 0;
             for (String line : lines(dir.resolve(file))) {
                 lineNo++;
-                String[] f = fields(line, 3);
-                lib.loadBorrower(new Borrower(f[0], f[1], f[2]));
+                String[] parts = fields(line, 3);
+                lib.loadBorrower(new Borrower(parts[0], parts[1], parts[2]));
             }
 
             // Transactions must be replayed in time order (id order), so sort them first.
             file = "transactions.txt";
             lineNo = 0;
-            DynamicArray<Transaction> txs = new DynamicArray<>();
+            DynamicArray<Transaction> loans = new DynamicArray<>();
             for (String line : lines(dir.resolve(file))) {
                 lineNo++;
-                String[] f = fields(line, 7);
-                Transaction t = new Transaction(Integer.parseInt(f[0]), f[1], f[2],
-                        LocalDate.parse(f[3]), LocalDate.parse(f[4]));
-                if (!f[5].equals("-")) t.restoreReturn(LocalDate.parse(f[5]), Integer.parseInt(f[6]));
-                txs.add(t);
+                String[] parts = fields(line, 7);
+                Transaction transaction = new Transaction(Integer.parseInt(parts[0]), parts[1], parts[2],
+                        LocalDate.parse(parts[3]), LocalDate.parse(parts[4]));
+                if (!parts[5].equals("-")) transaction.restoreReturn(LocalDate.parse(parts[5]), Integer.parseInt(parts[6]));
+                loans.add(transaction);
             }
-            for (Transaction t : MergeSort.sort(txs, Comparator.comparingInt(Transaction::getId))) {
-                lib.loadTransaction(t);
+            for (Transaction transaction : MergeSort.sort(loans, Comparator.comparingInt(Transaction::getId))) {
+                lib.loadTransaction(transaction);
             }
 
             // Reshelving cart in its saved order (older saves without cart.txt: one entry per copy).
@@ -233,8 +233,8 @@ public final class DataStore {
                     lib.loadCartEntry(isbn.trim());
                 }
             } else {
-                for (Book b : lib.allBooks()) {
-                    for (int i = 0; i < b.getInReshelving(); i++) lib.loadCartEntry(b.getIsbn());
+                for (Book book : lib.allBooks()) {
+                    for (int i = 0; i < book.getInReshelving(); i++) lib.loadCartEntry(book.getIsbn());
                 }
             }
             file = "saved data";
@@ -242,69 +242,69 @@ public final class DataStore {
 
             file = "journal.txt";
             lineNo = 0;
-            replayJournal(lib, dir.resolve(file), seq);
+            replayJournal(lib, dir.resolve(file), snapshotNumber);
             lib.clearUndo();
             lib.markSaved(); // replayed changes are already on disk (in the journal)
             return lib;
-        } catch (IOException e) {
-            throw e;
-        } catch (RuntimeException e) {
+        } catch (IOException problem) {
+            throw problem;
+        } catch (RuntimeException problem) {
             String where = lineNo > 0 ? " (line " + lineNo + ")" : "";
-            throw new IOException("Saved data is damaged in " + file + where + ": " + e.getMessage(), e);
+            throw new IOException("Saved data is damaged in " + file + where + ": " + problem.getMessage(), problem);
         }
     }
 
     /** Replays journal.txt on top of the snapshot numbered seq. */
-    private static void replayJournal(Library lib, Path journal, long seq) throws IOException {
+    private static void replayJournal(Library lib, Path journal, long snapshotNumber) throws IOException {
         if (!Files.exists(journal)) return;
         String text = Files.readString(journal, StandardCharsets.UTF_8);
         if (text.isEmpty()) return;
-        int end = text.lastIndexOf('\n');
-        if (end < 0) { // not even one complete line
+        int lastNewline = text.lastIndexOf('\n');
+        if (lastNewline < 0) { // not even one complete line
             warning = "Skipped a half-written change at the end of the journal.";
             return;
         }
-        if (end < text.length() - 1) {
+        if (lastNewline < text.length() - 1) {
             warning = "Skipped a half-written change at the end of the journal (the program was stopped while saving).";
         }
-        String[] all = text.substring(0, end).split("\n", -1);
-        int first = 0;
-        if (all[0].startsWith(JOURNAL_HEADER)) {
+        String[] journalLines = text.substring(0, lastNewline).split("\n", -1);
+        int firstOperationLine = 0;
+        if (journalLines[0].startsWith(JOURNAL_HEADER)) {
             long journalSeq;
             try {
-                journalSeq = Long.parseLong(all[0].substring(JOURNAL_HEADER.length()).trim());
-            } catch (NumberFormatException e) {
+                journalSeq = Long.parseLong(journalLines[0].substring(JOURNAL_HEADER.length()).trim());
+            } catch (NumberFormatException problem) {
                 throw new IOException("Saved data is damaged in journal.txt (line 1): bad snapshot number");
             }
-            if (journalSeq != seq) { // left over from before a newer snapshot: already included in it
+            if (journalSeq != snapshotNumber) { // left over from before a newer snapshot: already included in it
                 warning = "Ignored an old journal that the latest snapshot already includes.";
                 return;
             }
-            first = 1;
+            firstOperationLine = 1;
         }
-        for (int i = first; i < all.length; i++) {
-            if (all[i].isBlank()) continue;
+        for (int i = firstOperationLine; i < journalLines.length; i++) {
+            if (journalLines[i].isBlank()) continue;
             try {
-                replay(lib, all[i]);
-            } catch (RuntimeException e) {
-                throw new IOException("Saved data is damaged in journal.txt (line " + (i + 1) + "): " + e.getMessage(), e);
+                replay(lib, journalLines[i]);
+            } catch (RuntimeException problem) {
+                throw new IOException("Saved data is damaged in journal.txt (line " + (i + 1) + "): " + problem.getMessage(), problem);
             }
         }
     }
 
     /** Splits a saved line and checks it has exactly n fields. */
-    private static String[] fields(String line, int n) {
-        String[] f = line.split("\\|", -1);
-        if (f.length != n) throw new IllegalArgumentException("expected " + n + " fields but found " + f.length);
-        return f;
+    private static String[] fields(String line, int expectedCount) {
+        String[] parts = line.split("\\|", -1);
+        if (parts.length != expectedCount) throw new IllegalArgumentException("expected " + expectedCount + " fields but found " + parts.length);
+        return parts;
     }
 
     /** Reads the non-blank lines of a file into our own DynamicArray (the file API hands back a java.util list, copied once here). */
     private static DynamicArray<String> lines(Path file) throws IOException {
         DynamicArray<String> out = new DynamicArray<>();
         if (!Files.exists(file)) return out;
-        for (String l : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-            if (!l.isBlank()) out.add(l);
+        for (String fileLine : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+            if (!fileLine.isBlank()) out.add(fileLine);
         }
         return out;
     }
@@ -312,11 +312,11 @@ public final class DataStore {
     /** Writes content to name.tmp and flushes it to disk. */
     private static void writeTemp(Path dir, String name, String content) throws IOException {
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
-        try (FileChannel ch = FileChannel.open(dir.resolve(name + ".tmp"), StandardOpenOption.CREATE,
+        try (FileChannel channel = FileChannel.open(dir.resolve(name + ".tmp"), StandardOpenOption.CREATE,
                 StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
-            ByteBuffer buf = ByteBuffer.wrap(bytes);
-            while (buf.hasRemaining()) ch.write(buf);
-            ch.force(true);
+            ByteBuffer buffer = ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) channel.write(buffer);
+            channel.force(true);
         }
     }
 
@@ -332,9 +332,9 @@ public final class DataStore {
             if (!dir.getFileSystem().supportedFileAttributeViews().contains("posix")) return;
             Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
             try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
-                for (Path f : files) Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
+                for (Path dataFile : files) Files.setPosixFilePermissions(dataFile, PosixFilePermissions.fromString("rw-------"));
             }
-        } catch (IOException | UnsupportedOperationException e) {
+        } catch (IOException | UnsupportedOperationException problem) {
             // best effort: the app works the same without it
         }
     }

@@ -9,8 +9,8 @@ import java.util.function.Predicate;
  * A binary min-heap stored in an array. The smallest item (by the given
  * comparator) is always at index 0.
  *
- * Array layout: for the node at index i,
- *   parent = (i - 1) / 2, left child = 2i + 1, right child = 2i + 2
+ * Array layout: for the node at position index,
+ *   parent = (index - 1) / 2, left child = 2 * index + 1, right child = 2 * index + 2
  *
  * INDEXED heap: a hash table remembers where each item sits in the array,
  * so any item (not just the top) can be removed in O(log n). Without it,
@@ -45,9 +45,9 @@ public class MinHeap<T> {
 
     public void insert(T item) {
         if (size == heap.length) {
-            Object[] bigger = new Object[heap.length * 2];
-            for (int i = 0; i < size; i++) bigger[i] = heap[i];
-            heap = bigger;
+            Object[] largerArray = new Object[heap.length * 2];
+            for (int index = 0; index < size; index++) largerArray[index] = heap[index];
+            heap = largerArray;
         }
         heap[size] = item;
         if (position != null) position.put(item, size);
@@ -57,23 +57,23 @@ public class MinHeap<T> {
 
     public T peek() {
         if (size == 0) throw new NoSuchElementException("Heap is empty");
-        return at(0);
+        return itemAt(0);
     }
 
     /** Removes and returns the smallest item. */
     public T poll() {
         if (size == 0) throw new NoSuchElementException("Heap is empty");
-        T min = at(0);
+        T smallest = itemAt(0);
         removeAt(0);
-        return min;
+        return smallest;
     }
 
     /** Removes a specific item in O(log n). Returns false if it is not in the heap. */
     public boolean remove(T item) {
         if (position == null) throw new UnsupportedOperationException("heap is not indexed");
-        Integer i = position.get(item);
-        if (i == null) return false;
-        removeAt(i);
+        Integer index = position.get(item);
+        if (index == null) return false;
+        removeAt(index);
         return true;
     }
 
@@ -99,73 +99,73 @@ public class MinHeap<T> {
     public DynamicArray<T> smallestWhile(Predicate<T> keepGoing) {
         DynamicArray<T> out = new DynamicArray<>();
         if (size == 0) return out;
-        MinHeap<Integer> frontier = new MinHeap<>((a, b) -> comparator.compare(at(a), at(b)), false);
+        MinHeap<Integer> frontier = new MinHeap<>((firstIndex, secondIndex) -> comparator.compare(itemAt(firstIndex), itemAt(secondIndex)), false);
         frontier.insert(0);
         while (!frontier.isEmpty()) {
-            int i = frontier.poll();
-            T item = at(i);
+            int index = frontier.poll();
+            T item = itemAt(index);
             if (!keepGoing.test(item)) break; // everything left is larger, so stop
             out.add(item);
-            if (2 * i + 1 < size) frontier.insert(2 * i + 1);
-            if (2 * i + 2 < size) frontier.insert(2 * i + 2);
+            if (2 * index + 1 < size) frontier.insert(2 * index + 1);
+            if (2 * index + 2 < size) frontier.insert(2 * index + 2);
         }
         return out;
     }
 
     /** Removes the item at index i: the last item fills the hole, then moves up or down. */
-    private void removeAt(int i) {
-        if (position != null) position.remove(at(i));
+    private void removeAt(int index) {
+        if (position != null) position.remove(itemAt(index));
         int last = size - 1;
-        if (i != last) {
-            heap[i] = heap[last];
-            if (position != null) position.put(at(i), i);
+        if (index != last) {
+            heap[index] = heap[last];
+            if (position != null) position.put(itemAt(index), index);
         }
         heap[last] = null;
         size--;
-        if (i < size) {
-            siftDown(i);
-            siftUp(i);
+        if (index < size) {
+            siftDown(index);
+            siftUp(index);
         }
     }
 
     /**
-     * Moves the item at i up until its parent is not larger. The item is held
+     * Moves the item at index up until its parent is not larger. The item is held
      * aside and the larger parents slide down into the gap, so each step is
      * one move (and one position update) instead of a swap (two of each).
      */
-    private void siftUp(int i) {
-        T item = at(i);
-        while (i > 0) {
-            int parent = (i - 1) / 2;
-            if (comparator.compare(item, at(parent)) >= 0) break;
-            place(at(parent), i);
-            i = parent;
+    private void siftUp(int index) {
+        T item = itemAt(index);
+        while (index > 0) {
+            int parent = (index - 1) / 2;
+            if (comparator.compare(item, itemAt(parent)) >= 0) break;
+            place(itemAt(parent), index);
+            index = parent;
         }
-        place(item, i);
+        place(item, index);
     }
 
-    /** Moves the item at i down until both children are not smaller (same gap technique). */
-    private void siftDown(int i) {
-        T item = at(i);
-        int half = size / 2; // indexes below this have at least one child
-        while (i < half) {
-            int child = 2 * i + 1;
-            if (child + 1 < size && comparator.compare(at(child + 1), at(child)) < 0) child++;
-            if (comparator.compare(at(child), item) >= 0) break;
-            place(at(child), i);
-            i = child;
+    /** Moves the item at index down until both children are not smaller (same gap technique). */
+    private void siftDown(int index) {
+        T item = itemAt(index);
+        int firstLeafIndex = size / 2; // indexes below this have at least one child
+        while (index < firstLeafIndex) {
+            int child = 2 * index + 1;
+            if (child + 1 < size && comparator.compare(itemAt(child + 1), itemAt(child)) < 0) child++;
+            if (comparator.compare(itemAt(child), item) >= 0) break;
+            place(itemAt(child), index);
+            index = child;
         }
-        place(item, i);
+        place(item, index);
     }
 
-    /** Stores item in slot i and records where it is. */
-    private void place(T item, int i) {
-        heap[i] = item;
-        if (position != null) position.put(item, i);
+    /** Stores item in slot index and records where it is. */
+    private void place(T item, int index) {
+        heap[index] = item;
+        if (position != null) position.put(item, index);
     }
 
     @SuppressWarnings("unchecked")
-    private T at(int i) {
-        return (T) heap[i];
+    private T itemAt(int index) {
+        return (T) heap[index];
     }
 }

@@ -19,9 +19,9 @@ public class ArrayStack<T> {
 
     public void push(T item) {
         if (top == data.length) {
-            Object[] bigger = new Object[data.length * 2];
-            for (int i = 0; i < top; i++) bigger[i] = data[i];
-            data = bigger;
+            Object[] largerArray = new Object[data.length * 2];
+            for (int i = 0; i < top; i++) largerArray[i] = data[i];
+            data = largerArray;
         }
         data[top++] = item;
     }

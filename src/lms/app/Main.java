@@ -28,15 +28,15 @@ public class Main {
     private static final Path DATA_DIR = Path.of("data");
     private static final int MAX_INPUT = Library.MAX_TEXT + 1; // one over the limit, so Library can still report "too long"
 
-    private final Scanner in = new Scanner(System.in);
-    private Library lib;
+    private final Scanner keyboard = new Scanner(System.in);
+    private Library library;
 
     public static void main(String[] args) {
         new Main().run(args.length > 0 && args[0].equals("--fresh"));
     }
 
     private void run(boolean fresh) {
-        lib = loadOrSeed(fresh);
+        library = loadOrSeed(fresh);
         while (true) {
             printMenu();
             String choice = readLine("Choose: ");
@@ -47,10 +47,10 @@ public class Main {
             }
             try {
                 handle(choice);
-            } catch (LibraryException e) {
-                System.out.println("  ! " + e.getMessage());
+            } catch (LibraryException problem) {
+                System.out.println("  ! " + problem.getMessage());
             }
-            if (lib.hasUnsavedChanges()) {
+            if (library.hasUnsavedChanges()) {
                 journal(); // append just the change (one line), so nothing is lost if the program is stopped
             }
         }
@@ -65,8 +65,8 @@ public class Main {
                         String note = DataStore.takeWarning();
                         if (note != null) System.out.println("  Note: " + note);
                         return loaded;
-                    } catch (IOException | RuntimeException e) {
-                        System.out.println("Could not read saved data. " + e.getMessage());
+                    } catch (IOException | RuntimeException problem) {
+                        System.out.println("Could not read saved data. " + problem.getMessage());
                         Path kept = DataStore.backup(DATA_DIR, "damaged");
                         System.out.println("Your files were kept in " + kept + " and nothing was overwritten.");
                         System.out.println("Starting with demo data.");
@@ -76,23 +76,23 @@ public class Main {
                     System.out.println("Existing data was kept in " + kept + ".");
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException problem) {
             // Never overwrite saved data we could not set aside.
-            System.out.println("  ! Could not set the saved data aside (" + e.getMessage() + "). Nothing was changed. Exiting.");
+            System.out.println("  ! Could not set the saved data aside (" + problem.getMessage() + "). Nothing was changed. Exiting.");
             System.exit(1);
         }
         Library seeded = SeedData.create(LocalDate.now());
         try {
             DataStore.save(seeded, DATA_DIR); // start the files from a full snapshot of the demo data
-        } catch (IOException e) {
-            System.out.println("  ! Could not save: " + e.getMessage());
+        } catch (IOException problem) {
+            System.out.println("  ! Could not save: " + problem.getMessage());
         }
         return seeded;
     }
 
     private void printMenu() {
         System.out.println();
-        System.out.println("=== LIBRARY MANAGEMENT SYSTEM ===   Today: " + lib.getToday());
+        System.out.println("=== LIBRARY MANAGEMENT SYSTEM ===   Today: " + library.getToday());
         System.out.println(" 1. Books (add, edit, delete, undo)");
         System.out.println(" 2. Search books");
         System.out.println(" 3. List books");
@@ -112,7 +112,7 @@ public class Main {
                     case 1 -> addBook();
                     case 2 -> editBook();
                     case 3 -> deleteBook();
-                    case 4 -> System.out.println("  " + lib.undo());
+                    case 4 -> System.out.println("  " + library.undo());
                     default -> { }
                 }
             }
@@ -120,7 +120,7 @@ public class Main {
                 switch (submenu("By title", "By ISBN", "By author")) {
                     case 1 -> searchTitle();
                     case 2 -> searchIsbn();
-                    case 3 -> printBooks(lib.searchByAuthor(readLine("Author name (or part of it): ")));
+                    case 3 -> printBooks(library.searchByAuthor(readLine("Author name (or part of it): ")));
                     default -> { }
                 }
             }
@@ -151,8 +151,8 @@ public class Main {
                 }
             }
             case "9" -> {
-                lib.advanceDays(readInt("Move the date forward by how many days? ", 1, 365));
-                System.out.println("  Today is now " + lib.getToday());
+                library.advanceDays(readInt("Move the date forward by how many days? ", 1, 365));
+                System.out.println("  Today is now " + library.getToday());
             }
             default -> System.out.println("  ! Unknown option.");
         }
@@ -174,84 +174,84 @@ public class Main {
         String title = readLine("Title: ");
         String author = readLine("Author: ");
         String category = readLine("Category: ");
-        int year = readInt("Year published: ", 1000, lib.getToday().getYear());
+        int year = readInt("Year published: ", 1000, library.getToday().getYear());
         int copies = readInt("Number of copies: ", 1, 1000);
-        Book b = lib.addBook(isbn, title, author, category, year, copies);
-        System.out.println("  Added \"" + b.getTitle() + "\".");
+        Book book = library.addBook(isbn, title, author, category, year, copies);
+        System.out.println("  Added \"" + book.getTitle() + "\".");
     }
 
     private void editBook() {
-        Book b = lib.findByIsbn(readLine("ISBN of the book to edit: "));
-        if (b == null) {
+        Book book = library.findByIsbn(readLine("ISBN of the book to edit: "));
+        if (book == null) {
             System.out.println("  ! Book not found.");
             return;
         }
         System.out.println("  Press Enter to keep the current value.");
-        String title = readOptional("Title [" + b.getTitle() + "]: ");
-        String author = readOptional("Author [" + b.getAuthor() + "]: ");
-        String category = readOptional("Category [" + b.getCategory() + "]: ");
-        String year = readOptional("Year [" + b.getYear() + "]: ");
-        String total = readOptional("Total copies [" + b.getTotalCopies() + "]: ");
-        lib.editBook(b.getIsbn(), title, author, category,
+        String title = readOptional("Title [" + book.getTitle() + "]: ");
+        String author = readOptional("Author [" + book.getAuthor() + "]: ");
+        String category = readOptional("Category [" + book.getCategory() + "]: ");
+        String year = readOptional("Year [" + book.getYear() + "]: ");
+        String total = readOptional("Total copies [" + book.getTotalCopies() + "]: ");
+        library.editBook(book.getIsbn(), title, author, category,
                 year == null ? -1 : parseIntOr(year, -2),
                 total == null ? -1 : parseIntOr(total, -2));
         System.out.println("  Saved changes.");
     }
 
     private void deleteBook() {
-        Book b = lib.findByIsbn(readLine("ISBN of the book to delete: "));
-        if (b == null) {
+        Book book = library.findByIsbn(readLine("ISBN of the book to delete: "));
+        if (book == null) {
             System.out.println("  ! Book not found.");
             return;
         }
-        if (readLine("Delete \"" + b.getTitle() + "\"? (y/n): ").equalsIgnoreCase("y")) {
-            lib.deleteBook(b.getIsbn());
+        if (readLine("Delete \"" + book.getTitle() + "\"? (y/n): ").equalsIgnoreCase("y")) {
+            library.deleteBook(book.getIsbn());
             System.out.println("  Deleted.");
         }
     }
 
     private void searchIsbn() {
-        Book b = lib.findByIsbn(readLine("ISBN: "));
-        if (b == null) {
+        Book book = library.findByIsbn(readLine("ISBN: "));
+        if (book == null) {
             System.out.println("  No book with that ISBN.");
         } else {
-            printBookDetail(b);
+            printBookDetail(book);
         }
     }
 
     private void searchTitle() {
-        String q = readLine("Title (or the start of it): ");
-        DynamicArray<Book> found = lib.searchByTitle(q);
+        String typedTitle = readLine("Title (or the start of it): ");
+        DynamicArray<Book> found = library.searchByTitle(typedTitle);
         if (!found.isEmpty()) {
             printBooks(found);
             return;
         }
-        System.out.println("  No title starts with \"" + q + "\".");
-        DynamicArray<Library.Suggestion> s = lib.suggestTitles(q, 3);
-        if (!s.isEmpty()) {
+        System.out.println("  No title starts with \"" + typedTitle + "\".");
+        DynamicArray<Library.Suggestion> suggestions = library.suggestTitles(typedTitle, 3);
+        if (!suggestions.isEmpty()) {
             System.out.println("  Did you mean:");
-            for (Library.Suggestion sg : s) {
-                System.out.printf("    - %s  (ISBN %s, %d edit%s away)%n", sg.book().getTitle(),
-                        sg.book().getIsbn(), sg.distance(), sg.distance() == 1 ? "" : "s");
+            for (Library.Suggestion suggestion : suggestions) {
+                System.out.printf("    - %s  (ISBN %s, %d edit%s away)%n", suggestion.book().getTitle(),
+                        suggestion.book().getIsbn(), suggestion.distance(), suggestion.distance() == 1 ? "" : "s");
             }
         }
     }
 
     private void listSorted() {
         System.out.println("  Sort by: 1) Title  2) Author  3) Year  4) Category  5) Most available");
-        int c = readInt("  Choose: ", 1, 5);
-        Library.SortField f = Library.SortField.values()[c - 1];
-        printBooks(lib.sortedCatalog(f));
+        int sortChoice = readInt("  Choose: ", 1, 5);
+        Library.SortField sortField = Library.SortField.values()[sortChoice - 1];
+        printBooks(library.sortedCatalog(sortField));
     }
 
     private void listCategory() {
-        DynamicArray<String> cats = lib.categories();
+        DynamicArray<String> categories = library.categories();
         System.out.print("  Categories: ");
-        for (int i = 0; i < cats.size(); i++) {
-            System.out.print((i > 0 ? ", " : "") + cats.get(i));
+        for (int i = 0; i < categories.size(); i++) {
+            System.out.print((i > 0 ? ", " : "") + categories.get(i));
         }
         System.out.println();
-        printBooks(lib.booksInCategory(readLine("Category: ")));
+        printBooks(library.booksInCategory(readLine("Category: ")));
     }
 
     // -------------------------------------------------------------- borrowers
@@ -260,37 +260,37 @@ public class Main {
         String id = readLine("Borrower ID (e.g. student number): ");
         String name = readLine("Full name: ");
         String contact = readLine("Contact (email/phone, optional): ");
-        Borrower b = lib.addBorrower(id, name, contact);
-        System.out.println("  Registered " + b.getName() + ".");
+        Borrower borrower = library.addBorrower(id, name, contact);
+        System.out.println("  Registered " + borrower.getName() + ".");
     }
 
     private void listBorrowers() {
-        DynamicArray<Borrower> list = lib.borrowersByName();
+        DynamicArray<Borrower> list = library.borrowersByName();
         if (list.isEmpty()) {
             System.out.println("  No borrowers yet.");
             return;
         }
         System.out.printf("  %-12s %-22s %-26s %s%n", "ID", "Name", "Contact", "Books out");
-        for (Borrower b : list) {
-            System.out.printf("  %-12s %-22s %-26s %d/%d%n", b.getId(), cut(b.getName(), 22),
-                    cut(b.getContact(), 26), b.getActiveLoans(), Borrower.MAX_ACTIVE_LOANS);
+        for (Borrower borrower : list) {
+            System.out.printf("  %-12s %-22s %-26s %d/%d%n", borrower.getId(), cut(borrower.getName(), 22),
+                    cut(borrower.getContact(), 26), borrower.getActiveLoans(), Borrower.MAX_ACTIVE_LOANS);
         }
     }
 
     private void borrowerDetails() {
-        Borrower b = lib.findBorrower(readLine("Borrower ID: "));
-        if (b == null) {
+        Borrower borrower = library.findBorrower(readLine("Borrower ID: "));
+        if (borrower == null) {
             System.out.println("  ! Borrower not found.");
             return;
         }
-        System.out.println("  " + b.getName() + " (" + b.getId() + "), " + b.getContact());
-        System.out.println("  Books out: " + b.getActiveLoans() + "/" + Borrower.MAX_ACTIVE_LOANS);
+        System.out.println("  " + borrower.getName() + " (" + borrower.getId() + "), " + borrower.getContact());
+        System.out.println("  Books out: " + borrower.getActiveLoans() + "/" + Borrower.MAX_ACTIVE_LOANS);
         System.out.println("  Borrowing history (oldest first):");
-        if (b.getHistory().isEmpty()) {
+        if (borrower.getHistory().isEmpty()) {
             System.out.println("    (none)");
             return;
         }
-        printTransactions(b.getHistory());
+        printTransactions(borrower.getHistory());
     }
 
     // ----------------------------------------------------------- transactions
@@ -298,51 +298,51 @@ public class Main {
     private void borrow() {
         String id = readLine("Borrower ID: ");
         String isbn = readLine("ISBN: ");
-        Transaction t = lib.borrow(id, isbn);
-        System.out.println("  Borrowed \"" + titleOf(t.getIsbn()) + "\". Due on " + t.getDueDate() + ".");
+        Transaction loan = library.borrow(id, isbn);
+        System.out.println("  Borrowed \"" + titleOf(loan.getIsbn()) + "\". Due on " + loan.getDueDate() + ".");
     }
 
     private void returnBook() {
         String id = readLine("Borrower ID: ");
         String isbn = readLine("ISBN: ");
-        Transaction t = lib.returnBook(id, isbn);
-        System.out.println("  Returned \"" + titleOf(t.getIsbn()) + "\". It is now in the reshelving cart.");
-        if (t.getFine() > 0) {
-            System.out.println("  Late by " + t.daysLate(t.getReturnDate()) + " day(s). Fine: PHP " + t.getFine());
+        Transaction loan = library.returnBook(id, isbn);
+        System.out.println("  Returned \"" + titleOf(loan.getIsbn()) + "\". It is now in the reshelving cart.");
+        if (loan.getFine() > 0) {
+            System.out.println("  Late by " + loan.daysLate(loan.getReturnDate()) + " day(s). Fine: PHP " + loan.getFine());
         }
     }
 
     private void reshelvingCart() {
-        DynamicArray<Book> cart = lib.cartContents();
+        DynamicArray<Book> cart = library.cartContents();
         if (cart.isEmpty()) {
             System.out.println("  The reshelving cart is empty.");
             return;
         }
         System.out.println("  Cart (front of the queue first):");
         int i = 1;
-        for (Book b : cart) {
-            System.out.printf("   %2d. %s  [%s]%n", i++, b.getTitle(), b.getCategory());
+        for (Book book : cart) {
+            System.out.printf("   %2d. %s  [%s]%n", i++, book.getTitle(), book.getCategory());
         }
-        int n = readInt("How many books to reshelve now? (0 = none) ", 0, cart.size());
-        for (Book b : lib.reshelve(n)) {
-            System.out.println("  Reshelved \"" + b.getTitle() + "\" (" + b.getAvailableCopies() + " now on the shelf)");
+        int howManyToReshelve = readInt("How many books to reshelve now? (0 = none) ", 0, cart.size());
+        for (Book book : library.reshelve(howManyToReshelve)) {
+            System.out.println("  Reshelved \"" + book.getTitle() + "\" (" + book.getAvailableCopies() + " now on the shelf)");
         }
     }
 
     private void overdueReport() {
-        DynamicArray<Transaction> list = lib.overdueLoans();
+        DynamicArray<Transaction> list = library.overdueLoans();
         if (list.isEmpty()) {
             System.out.println("  No overdue books.");
             return;
         }
         System.out.println("  Overdue loans, most overdue first:");
         System.out.printf("  %-30s %-20s %-11s %5s %8s%n", "Title", "Borrower", "Due", "Days", "Fine so far");
-        for (Transaction t : list) {
-            long late = t.daysLate(lib.getToday());
-            Borrower b = lib.findBorrower(t.getBorrowerId());
-            System.out.printf("  %-30s %-20s %-11s %5d %8s%n", cut(titleOf(t.getIsbn()), 30),
-                    cut(b == null ? t.getBorrowerId() : b.getName(), 20), t.getDueDate(), late,
-                    "PHP " + late * Transaction.FINE_PER_DAY);
+        for (Transaction loan : list) {
+            long daysLate = loan.daysLate(library.getToday());
+            Borrower borrower = library.findBorrower(loan.getBorrowerId());
+            System.out.printf("  %-30s %-20s %-11s %5d %8s%n", cut(titleOf(loan.getIsbn()), 30),
+                    cut(borrower == null ? loan.getBorrowerId() : borrower.getName(), 20), loan.getDueDate(), daysLate,
+                    "PHP " + daysLate * Transaction.FINE_PER_DAY);
         }
     }
 
@@ -353,7 +353,7 @@ public class Main {
             System.out.println("  ! 'To' date is before 'From' date.");
             return;
         }
-        DynamicArray<Transaction> list = lib.transactionsBetween(from, to);
+        DynamicArray<Transaction> list = library.transactionsBetween(from, to);
         if (list.isEmpty()) {
             System.out.println("  No borrowing records in that range.");
             return;
@@ -362,20 +362,20 @@ public class Main {
     }
 
     private void recommendations() {
-        Book b = lib.findByIsbn(readLine("ISBN of a book: "));
-        if (b == null) {
+        Book book = library.findByIsbn(readLine("ISBN of a book: "));
+        if (book == null) {
             System.out.println("  ! Book not found.");
             return;
         }
-        DynamicArray<Graph.Visit<String>> visits = lib.recommendations(b.getIsbn());
+        DynamicArray<Graph.Visit<String>> visits = library.recommendations(book.getIsbn());
         if (visits.isEmpty()) {
-            System.out.println("  No one who borrowed \"" + b.getTitle() + "\" has borrowed other books yet.");
+            System.out.println("  No one who borrowed \"" + book.getTitle() + "\" has borrowed other books yet.");
             return;
         }
-        System.out.println("  Readers of \"" + b.getTitle() + "\" also borrowed (closest first):");
-        for (Graph.Visit<String> v : visits) {
-            String how = v.distance() == 1 ? "same reader" : "2 steps away";
-            System.out.println("    - " + titleOf(v.vertex()) + "  (" + how + ")");
+        System.out.println("  Readers of \"" + book.getTitle() + "\" also borrowed (closest first):");
+        for (Graph.Visit<String> visit : visits) {
+            String how = visit.distance() == 1 ? "same reader" : "2 steps away";
+            System.out.println("    - " + titleOf(visit.vertex()) + "  (" + how + ")");
         }
     }
 
@@ -388,43 +388,43 @@ public class Main {
         }
         System.out.printf("  %-14s %-34s %-20s %-12s %4s %6s %4s%n",
                 "ISBN", "Title", "Author", "Category", "Year", "Shelf", "Cart");
-        for (Book b : books) {
-            System.out.printf("  %-14s %-34s %-20s %-12s %4d %6s %4d%n", b.getIsbn(), cut(b.getTitle(), 34),
-                    cut(b.getAuthor(), 20), cut(b.getCategory(), 12), b.getYear(),
-                    b.getAvailableCopies() + "/" + b.getTotalCopies(), b.getInReshelving());
+        for (Book book : books) {
+            System.out.printf("  %-14s %-34s %-20s %-12s %4d %6s %4d%n", book.getIsbn(), cut(book.getTitle(), 34),
+                    cut(book.getAuthor(), 20), cut(book.getCategory(), 12), book.getYear(),
+                    book.getAvailableCopies() + "/" + book.getTotalCopies(), book.getInReshelving());
         }
         System.out.println("  (" + books.size() + " book" + (books.size() == 1 ? "" : "s") + ")");
     }
 
-    private void printBookDetail(Book b) {
-        System.out.println("  ISBN:      " + b.getIsbn());
-        System.out.println("  Title:     " + b.getTitle());
-        System.out.println("  Author:    " + b.getAuthor());
-        System.out.println("  Category:  " + b.getCategory());
-        System.out.println("  Year:      " + b.getYear());
-        System.out.println("  Copies:    " + b.getTotalCopies() + " total, " + b.getAvailableCopies()
-                + " on shelf, " + b.onLoan() + " on loan, " + b.getInReshelving() + " in reshelving cart");
+    private void printBookDetail(Book book) {
+        System.out.println("  ISBN:      " + book.getIsbn());
+        System.out.println("  Title:     " + book.getTitle());
+        System.out.println("  Author:    " + book.getAuthor());
+        System.out.println("  Category:  " + book.getCategory());
+        System.out.println("  Year:      " + book.getYear());
+        System.out.println("  Copies:    " + book.getTotalCopies() + " total, " + book.getAvailableCopies()
+                + " on shelf, " + book.onLoan() + " on loan, " + book.getInReshelving() + " in reshelving cart");
     }
 
     private void printTransactions(Iterable<Transaction> list) {
         System.out.printf("  %-4s %-28s %-12s %-11s %-11s %-11s %s%n",
                 "#", "Title", "Borrower", "Borrowed", "Due", "Returned", "Fine");
-        for (Transaction t : list) {
-            String status = t.getReturnDate() != null ? t.getReturnDate().toString()
-                    : (t.isOverdue(lib.getToday()) ? "OVERDUE" : "on loan");
-            System.out.printf("  %-4d %-28s %-12s %-11s %-11s %-11s %s%n", t.getId(), cut(titleOf(t.getIsbn()), 28),
-                    t.getBorrowerId(), t.getBorrowDate(), t.getDueDate(), status,
-                    t.getFine() > 0 ? "PHP " + t.getFine() : "-");
+        for (Transaction loan : list) {
+            String status = loan.getReturnDate() != null ? loan.getReturnDate().toString()
+                    : (loan.isOverdue(library.getToday()) ? "OVERDUE" : "on loan");
+            System.out.printf("  %-4d %-28s %-12s %-11s %-11s %-11s %s%n", loan.getId(), cut(titleOf(loan.getIsbn()), 28),
+                    loan.getBorrowerId(), loan.getBorrowDate(), loan.getDueDate(), status,
+                    loan.getFine() > 0 ? "PHP " + loan.getFine() : "-");
         }
     }
 
     private String titleOf(String isbn) {
-        Book b = lib.findByIsbn(isbn);
-        return b == null ? "(deleted book " + isbn + ")" : b.getTitle();
+        Book book = library.findByIsbn(isbn);
+        return book == null ? "(deleted book " + isbn + ")" : book.getTitle();
     }
 
-    private static String cut(String s, int width) {
-        return s.length() <= width ? s : s.substring(0, width - 1) + "~";
+    private static String cut(String text, int width) {
+        return text.length() <= width ? text : text.substring(0, width - 1) + "~";
     }
 
     // ----------------------------------------------------------------- input
@@ -432,26 +432,26 @@ public class Main {
     /** Appends the latest change(s) to the journal file. */
     private void journal() {
         try {
-            DataStore.appendJournal(lib, DATA_DIR);
-        } catch (IOException e) {
-            System.out.println("  ! Could not save: " + e.getMessage());
+            DataStore.appendJournal(library, DATA_DIR);
+        } catch (IOException problem) {
+            System.out.println("  ! Could not save: " + problem.getMessage());
         }
     }
 
     /** Writes a full snapshot (on exit); this also empties the journal. */
     private void save() {
         try {
-            DataStore.save(lib, DATA_DIR);
-        } catch (IOException e) {
-            System.out.println("  ! Could not save: " + e.getMessage());
+            DataStore.save(library, DATA_DIR);
+        } catch (IOException problem) {
+            System.out.println("  ! Could not save: " + problem.getMessage());
         }
     }
 
     /** Reads a line; returns "0" at end of input so the program exits cleanly. */
     private String readLine(String prompt) {
         System.out.print(prompt);
-        if (!in.hasNextLine()) return "0";
-        String line = in.nextLine().trim();
+        if (!keyboard.hasNextLine()) return "0";
+        String line = keyboard.nextLine().trim();
         if (line.length() > MAX_INPUT) { // a huge paste: keep it small (Library refuses over-long fields anyway)
             System.out.println("  ! Input too long; only the first " + MAX_INPUT + " characters were kept.");
             line = line.substring(0, MAX_INPUT);
@@ -461,36 +461,36 @@ public class Main {
 
     /** Returns null when the user just presses Enter. */
     private String readOptional(String prompt) {
-        String s = readLine(prompt);
-        return s.isEmpty() ? null : s;
+        String text = readLine(prompt);
+        return text.isEmpty() ? null : text;
     }
 
     private int readInt(String prompt, int min, int max) {
         while (true) {
-            String s = readLine(prompt);
-            int v = parseIntOr(s, Integer.MIN_VALUE);
-            if (v >= min && v <= max) return v;
+            String text = readLine(prompt);
+            int number = parseIntOr(text, Integer.MIN_VALUE);
+            if (number >= min && number <= max) return number;
             System.out.println("  ! Enter a whole number from " + min + " to " + max + ".");
-            if (!in.hasNextLine()) return min;
+            if (!keyboard.hasNextLine()) return min;
         }
     }
 
     private LocalDate readDate(String prompt) {
         while (true) {
-            String s = readLine(prompt);
+            String text = readLine(prompt);
             try {
-                return LocalDate.parse(s);
-            } catch (DateTimeParseException e) {
-                System.out.println("  ! Use the format YYYY-MM-DD, e.g. " + lib.getToday());
-                if (!in.hasNextLine()) return lib.getToday();
+                return LocalDate.parse(text);
+            } catch (DateTimeParseException problem) {
+                System.out.println("  ! Use the format YYYY-MM-DD, e.g. " + library.getToday());
+                if (!keyboard.hasNextLine()) return library.getToday();
             }
         }
     }
 
-    private static int parseIntOr(String s, int fallback) {
+    private static int parseIntOr(String text, int fallback) {
         try {
-            return Integer.parseInt(s.trim());
-        } catch (NumberFormatException e) {
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException problem) {
             return fallback;
         }
     }

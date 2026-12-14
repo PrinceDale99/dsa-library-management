@@ -41,23 +41,23 @@ public class HashTable<K, V> {
 
     @SuppressWarnings("unchecked")
     public HashTable(int capacity) {
-        int n = 4;
-        while (n < capacity && n < (1 << 29)) n <<= 1; // round up to a power of two
-        buckets = (Entry<K, V>[]) new Entry[n];
-        resizeAt = n - (n >> 2);
+        int bucketCount = 4;
+        while (bucketCount < capacity && bucketCount < (1 << 29)) bucketCount <<= 1; // round up to a power of two
+        buckets = (Entry<K, V>[]) new Entry[bucketCount];
+        resizeAt = bucketCount - (bucketCount >> 2);
     }
 
     /** Hash function: mix the high bits of hashCode into the low bits, then mask to the bucket count. */
     private static int indexFor(Object key, int bucketCount) {
-        int h = key.hashCode();
-        h ^= (h >>> 16);
-        return h & (bucketCount - 1);
+        int hash = key.hashCode();
+        hash ^= (hash >>> 16);
+        return hash & (bucketCount - 1);
     }
 
     /** The entry for key, or null. */
     private Entry<K, V> find(K key) {
-        for (Entry<K, V> e = buckets[indexFor(key, buckets.length)]; e != null; e = e.next) {
-            if (e.key.equals(key)) return e;
+        for (Entry<K, V> entry = buckets[indexFor(key, buckets.length)]; entry != null; entry = entry.next) {
+            if (entry.key.equals(key)) return entry;
         }
         return null;
     }
@@ -69,8 +69,8 @@ public class HashTable<K, V> {
             existing.value = value; // key already exists: replace
             return;
         }
-        int idx = indexFor(key, buckets.length);
-        buckets[idx] = new Entry<>(key, value, buckets[idx]); // insert at head of chain
+        int bucketIndex = indexFor(key, buckets.length);
+        buckets[bucketIndex] = new Entry<>(key, value, buckets[bucketIndex]); // insert at head of chain
         size++;
         if (size > resizeAt) {
             resize();
@@ -78,8 +78,8 @@ public class HashTable<K, V> {
     }
 
     public V get(K key) {
-        Entry<K, V> e = find(key);
-        return e == null ? null : e.value;
+        Entry<K, V> entry = find(key);
+        return entry == null ? null : entry.value;
     }
 
     public boolean containsKey(K key) {
@@ -88,17 +88,17 @@ public class HashTable<K, V> {
 
     /** Removes key and returns its value, or null if it was not present. */
     public V remove(K key) {
-        int idx = indexFor(key, buckets.length);
+        int bucketIndex = indexFor(key, buckets.length);
         Entry<K, V> prev = null;
-        for (Entry<K, V> e = buckets[idx]; e != null; prev = e, e = e.next) {
-            if (e.key.equals(key)) {
+        for (Entry<K, V> entry = buckets[bucketIndex]; entry != null; prev = entry, entry = entry.next) {
+            if (entry.key.equals(key)) {
                 if (prev == null) {
-                    buckets[idx] = e.next;
+                    buckets[bucketIndex] = entry.next;
                 } else {
-                    prev.next = e.next;
+                    prev.next = entry.next;
                 }
                 size--;
-                return e.value;
+                return entry.value;
             }
         }
         return null;
@@ -116,8 +116,8 @@ public class HashTable<K, V> {
     public DynamicArray<K> keys() {
         DynamicArray<K> out = new DynamicArray<>(Math.max(1, size));
         for (Entry<K, V> bucket : buckets) {
-            for (Entry<K, V> e = bucket; e != null; e = e.next) {
-                out.add(e.key);
+            for (Entry<K, V> entry = bucket; entry != null; entry = entry.next) {
+                out.add(entry.key);
             }
         }
         return out;
@@ -127,8 +127,8 @@ public class HashTable<K, V> {
     public DynamicArray<V> values() {
         DynamicArray<V> out = new DynamicArray<>(Math.max(1, size));
         for (Entry<K, V> bucket : buckets) {
-            for (Entry<K, V> e = bucket; e != null; e = e.next) {
-                out.add(e.value);
+            for (Entry<K, V> entry = bucket; entry != null; entry = entry.next) {
+                out.add(entry.value);
             }
         }
         return out;
@@ -137,17 +137,17 @@ public class HashTable<K, V> {
     /** Doubles the bucket array and relinks every entry (rehashing). No entry objects are re-created. */
     @SuppressWarnings("unchecked")
     private void resize() {
-        Entry<K, V>[] old = buckets;
-        buckets = (Entry<K, V>[]) new Entry[old.length * 2];
+        Entry<K, V>[] oldBuckets = buckets;
+        buckets = (Entry<K, V>[]) new Entry[oldBuckets.length * 2];
         resizeAt = buckets.length - (buckets.length >> 2);
-        for (Entry<K, V> bucket : old) {
-            Entry<K, V> e = bucket;
-            while (e != null) {
-                Entry<K, V> next = e.next;
-                int idx = indexFor(e.key, buckets.length);
-                e.next = buckets[idx];
-                buckets[idx] = e;
-                e = next;
+        for (Entry<K, V> bucket : oldBuckets) {
+            Entry<K, V> entry = bucket;
+            while (entry != null) {
+                Entry<K, V> next = entry.next;
+                int bucketIndex = indexFor(entry.key, buckets.length);
+                entry.next = buckets[bucketIndex];
+                buckets[bucketIndex] = entry;
+                entry = next;
             }
         }
     }

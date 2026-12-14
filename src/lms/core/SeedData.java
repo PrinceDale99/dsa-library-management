@@ -14,7 +14,7 @@ public final class SeedData {
 
     public static Library create(LocalDate endDate) {
         // Start 30 days in the past and move the clock forward as we go.
-        Library lib = new Library(endDate.minusDays(30));
+        Library library = new Library(endDate.minusDays(30));
 
         String[][] books = {
             {"9780061120084", "To Kill a Mockingbird", "Harper Lee", "Fiction", "1960", "3"},
@@ -38,51 +38,51 @@ public final class SeedData {
             {"9781501124020", "Grit", "Angela Duckworth", "Self-Help", "2016", "2"},
             {"9780735211292", "Atomic Habits", "James Clear", "Self-Help", "2018", "3"},
         };
-        for (String[] b : books) {
-            lib.addBook(b[0], b[1], b[2], b[3], Integer.parseInt(b[4]), Integer.parseInt(b[5]));
+        for (String[] bookRow : books) {
+            library.addBook(bookRow[0], bookRow[1], bookRow[2], bookRow[3], Integer.parseInt(bookRow[4]), Integer.parseInt(bookRow[5]));
         }
 
-        lib.addBorrower("2023-00101", "Ana Santos", "ana.santos@example.com");
-        lib.addBorrower("2023-00102", "Ben Cruz", "0917-000-0102");
-        lib.addBorrower("2023-00103", "Carla Reyes", "carla.reyes@example.com");
-        lib.addBorrower("2023-00104", "Dan Villanueva", "0917-000-0104");
-        lib.addBorrower("2023-00105", "Ella Mendoza", "ella.mendoza@example.com");
+        library.addBorrower("2023-00101", "Ana Santos", "ana.santos@example.com");
+        library.addBorrower("2023-00102", "Ben Cruz", "0917-000-0102");
+        library.addBorrower("2023-00103", "Carla Reyes", "carla.reyes@example.com");
+        library.addBorrower("2023-00104", "Dan Villanueva", "0917-000-0104");
+        library.addBorrower("2023-00105", "Ella Mendoza", "ella.mendoza@example.com");
 
         // Day 0 (30 days ago)
-        lib.borrow("2023-00101", "9780262033848"); // Ana: Intro to Algorithms
-        lib.borrow("2023-00102", "9780451524935"); // Ben: 1984
-        lib.borrow("2023-00103", "9789712715570"); // Carla: Noli
-        lib.advanceDays(3);
-        lib.borrow("2023-00104", "9780439708180"); // Dan: Harry Potter 1
-        lib.borrow("2023-00105", "9780735211292"); // Ella: Atomic Habits
-        lib.advanceDays(4);
-        lib.returnBook("2023-00102", "9780451524935");
-        lib.borrow("2023-00102", "9780451526342"); // Ben: Animal Farm
-        lib.returnBook("2023-00103", "9789712715570");
-        lib.borrow("2023-00103", "9789712715587"); // Carla: El Fili
-        lib.advanceDays(5);
-        lib.returnBook("2023-00101", "9780262033848");
-        lib.borrow("2023-00101", "9780321573513"); // Ana: Algorithms
-        lib.borrow("2023-00101", "9780132350884"); // Ana: Clean Code
-        lib.returnBook("2023-00104", "9780439708180");
-        lib.borrow("2023-00104", "9780439064873"); // Dan: Harry Potter 2
-        lib.advanceDays(4);
-        lib.returnBook("2023-00105", "9780735211292");
-        lib.borrow("2023-00105", "9781501124020"); // Ella: Grit
-        lib.borrow("2023-00102", "9780262033848"); // Ben: Intro to Algorithms
-        lib.reshelve(100);                          // staff empty the cart
-        lib.returnBook("2023-00103", "9789712715587");
-        lib.advanceDays(6);
-        lib.borrow("2023-00103", "9789715420884"); // Carla: Dekada '70
-        lib.returnBook("2023-00104", "9780439064873");
-        lib.borrow("2023-00104", "9780547928227"); // Dan: The Hobbit
-        lib.advanceDays(5);
-        lib.returnBook("2023-00102", "9780451526342");
-        lib.borrow("2023-00105", "9780134685991"); // Ella: Effective Java
-        lib.advanceDays(3);                         // now = endDate
+        library.borrow("2023-00101", "9780262033848"); // Ana: Intro to Algorithms
+        library.borrow("2023-00102", "9780451524935"); // Ben: 1984
+        library.borrow("2023-00103", "9789712715570"); // Carla: Noli
+        library.advanceDays(3);
+        library.borrow("2023-00104", "9780439708180"); // Dan: Harry Potter 1
+        library.borrow("2023-00105", "9780735211292"); // Ella: Atomic Habits
+        library.advanceDays(4);
+        library.returnBook("2023-00102", "9780451524935");
+        library.borrow("2023-00102", "9780451526342"); // Ben: Animal Farm
+        library.returnBook("2023-00103", "9789712715570");
+        library.borrow("2023-00103", "9789712715587"); // Carla: El Fili
+        library.advanceDays(5);
+        library.returnBook("2023-00101", "9780262033848");
+        library.borrow("2023-00101", "9780321573513"); // Ana: Algorithms
+        library.borrow("2023-00101", "9780132350884"); // Ana: Clean Code
+        library.returnBook("2023-00104", "9780439708180");
+        library.borrow("2023-00104", "9780439064873"); // Dan: Harry Potter 2
+        library.advanceDays(4);
+        library.returnBook("2023-00105", "9780735211292");
+        library.borrow("2023-00105", "9781501124020"); // Ella: Grit
+        library.borrow("2023-00102", "9780262033848"); // Ben: Intro to Algorithms
+        library.reshelve(100);                          // staff empty the cart
+        library.returnBook("2023-00103", "9789712715587");
+        library.advanceDays(6);
+        library.borrow("2023-00103", "9789715420884"); // Carla: Dekada '70
+        library.returnBook("2023-00104", "9780439064873");
+        library.borrow("2023-00104", "9780547928227"); // Dan: The Hobbit
+        library.advanceDays(5);
+        library.returnBook("2023-00102", "9780451526342");
+        library.borrow("2023-00105", "9780134685991"); // Ella: Effective Java
+        library.advanceDays(3);                         // now = endDate
 
         // Leaves: some loans overdue (borrowed ~18 days ago), one book in the cart.
-        lib.clearUndo();
-        return lib;
+        library.clearUndo();
+        return library;
     }
 }

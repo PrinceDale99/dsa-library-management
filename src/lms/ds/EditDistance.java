@@ -30,29 +30,29 @@ public final class EditDistance {
     private EditDistance() {
     }
 
-    public static int compute(String a, String b) {
-        int m = a.length();
-        int n = b.length();
-        int[] prev = new int[n + 1]; // row i-1 of the table
-        int[] curr = new int[n + 1]; // row i
+    public static int compute(String source, String target) {
+        int sourceLength = source.length();
+        int targetLength = target.length();
+        int[] previousRow = new int[targetLength + 1]; // row i-1 of the table
+        int[] currentRow = new int[targetLength + 1]; // row i
 
-        for (int j = 0; j <= n; j++) prev[j] = j; // row 0: insert all j chars
+        for (int column = 0; column <= targetLength; column++) previousRow[column] = column; // row 0: insert all j chars
 
-        for (int i = 1; i <= m; i++) {
-            curr[0] = i; // column 0: delete all i chars
-            for (int j = 1; j <= n; j++) {
-                if (a.charAt(i - 1) == b.charAt(j - 1)) {
-                    curr[j] = prev[j - 1];
+        for (int row = 1; row <= sourceLength; row++) {
+            currentRow[0] = row; // column 0: delete all i chars
+            for (int column = 1; column <= targetLength; column++) {
+                if (source.charAt(row - 1) == target.charAt(column - 1)) {
+                    currentRow[column] = previousRow[column - 1];
                 } else {
-                    curr[j] = 1 + Math.min(prev[j - 1],          // substitute
-                            Math.min(prev[j], curr[j - 1]));     // delete, insert
+                    currentRow[column] = 1 + Math.min(previousRow[column - 1],          // substitute
+                            Math.min(previousRow[column], currentRow[column - 1]));     // delete, insert
                 }
             }
-            int[] tmp = prev; // the current row becomes the previous row
-            prev = curr;
-            curr = tmp;
+            int[] swapRow = previousRow; // the current row becomes the previous row
+            previousRow = currentRow;
+            currentRow = swapRow;
         }
-        return prev[n];
+        return previousRow[targetLength];
     }
 
     /**
@@ -70,31 +70,31 @@ public final class EditDistance {
      * Complexity: O(|a| * (|a| + limit)) time at worst, usually much less
      * because of the early exit; O(|a| + limit) space.
      */
-    public static int prefixDistanceWithin(String a, String b, int limit) {
-        int m = a.length();
-        int n = Math.min(b.length(), m + limit); // longer prefixes can never be within the limit
-        int[] prev = new int[n + 1];
-        int[] curr = new int[n + 1];
-        for (int j = 0; j <= n; j++) prev[j] = j;
+    public static int prefixDistanceWithin(String source, String target, int limit) {
+        int sourceLength = source.length();
+        int targetLength = Math.min(target.length(), sourceLength + limit); // longer prefixes can never be within the limit
+        int[] previousRow = new int[targetLength + 1];
+        int[] currentRow = new int[targetLength + 1];
+        for (int column = 0; column <= targetLength; column++) previousRow[column] = column;
 
-        for (int i = 1; i <= m; i++) {
-            curr[0] = i;
-            int rowMin = curr[0];
-            for (int j = 1; j <= n; j++) {
-                if (a.charAt(i - 1) == b.charAt(j - 1)) {
-                    curr[j] = prev[j - 1];
+        for (int row = 1; row <= sourceLength; row++) {
+            currentRow[0] = row;
+            int rowMin = currentRow[0];
+            for (int column = 1; column <= targetLength; column++) {
+                if (source.charAt(row - 1) == target.charAt(column - 1)) {
+                    currentRow[column] = previousRow[column - 1];
                 } else {
-                    curr[j] = 1 + Math.min(prev[j - 1], Math.min(prev[j], curr[j - 1]));
+                    currentRow[column] = 1 + Math.min(previousRow[column - 1], Math.min(previousRow[column], currentRow[column - 1]));
                 }
-                rowMin = Math.min(rowMin, curr[j]);
+                rowMin = Math.min(rowMin, currentRow[column]);
             }
             if (rowMin > limit) return limit + 1; // early exit
-            int[] tmp = prev;
-            prev = curr;
-            curr = tmp;
+            int[] swapRow = previousRow;
+            previousRow = currentRow;
+            currentRow = swapRow;
         }
         int best = limit + 1;
-        for (int j = Math.max(0, m - limit); j <= n; j++) best = Math.min(best, prev[j]);
+        for (int column = Math.max(0, sourceLength - limit); column <= targetLength; column++) best = Math.min(best, previousRow[column]);
         return best;
     }
 }

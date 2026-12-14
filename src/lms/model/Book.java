@@ -31,10 +31,10 @@ public class Book {
 
     /** Snapshot copy, used by Undo to remember the state before a change. */
     public Book copy() {
-        Book b = new Book(isbn, title, author, category, year, totalCopies);
-        b.availableCopies = availableCopies;
-        b.inReshelving = inReshelving;
-        return b;
+        Book bookCopy = new Book(isbn, title, author, category, year, totalCopies);
+        bookCopy.availableCopies = availableCopies;
+        bookCopy.inReshelving = inReshelving;
+        return bookCopy;
     }
 
     /** Key used in the AVL title index: lowercase title + separator + ISBN. */

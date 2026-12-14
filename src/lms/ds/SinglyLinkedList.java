@@ -84,9 +84,9 @@ public class SinglyLinkedList<T> implements Iterable<T> {
 
             public T next() {
                 if (current == null) throw new NoSuchElementException();
-                T v = current.value;
+                T itemValue = current.value;
                 current = current.next;
-                return v;
+                return itemValue;
             }
         };
     }

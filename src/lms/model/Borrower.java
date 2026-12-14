@@ -41,7 +41,7 @@ public class Borrower {
     /** The loans still out (at most MAX_ACTIVE_LOANS). */
     public DynamicArray<Transaction> activeLoans() { return activeByIsbn.values(); }
 
-    public void addActiveLoan(Transaction t) { activeByIsbn.put(t.getIsbn(), t); }
+    public void addActiveLoan(Transaction loan) { activeByIsbn.put(loan.getIsbn(), loan); }
 
-    public void removeActiveLoan(Transaction t) { activeByIsbn.remove(t.getIsbn()); }
+    public void removeActiveLoan(Transaction loan) { activeByIsbn.remove(loan.getIsbn()); }
 }

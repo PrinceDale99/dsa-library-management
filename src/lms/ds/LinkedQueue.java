@@ -44,11 +44,11 @@ public class LinkedQueue<T> implements Iterable<T> {
 
     public T dequeue() {
         if (front == null) throw new NoSuchElementException("Queue is empty");
-        T v = front.value;
+        T frontValue = front.value;
         front = front.next;
         if (front == null) rear = null;
         size--;
-        return v;
+        return frontValue;
     }
 
     public T peek() {
@@ -75,9 +75,9 @@ public class LinkedQueue<T> implements Iterable<T> {
 
             public T next() {
                 if (current == null) throw new NoSuchElementException();
-                T v = current.value;
+                T frontValue = current.value;
                 current = current.next;
-                return v;
+                return frontValue;
             }
         };
     }

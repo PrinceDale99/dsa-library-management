@@ -172,51 +172,51 @@ public class Library {
     public String undo() {
         if (undoStack.isEmpty()) throw new LibraryException("Nothing to undo.");
         UndoAction action = undoStack.pop();
-        Book snap = action.snapshot();
+        Book snapshot = action.snapshot();
         try {
-            String message = undoAction(action, snap);
+            String message = undoAction(action, snapshot);
             bookVersion++;
             log("UNDO");
             return message;
-        } catch (LibraryException e) {
+        } catch (LibraryException problem) {
             undoStack.push(action); // could not undo: keep it on the stack
-            throw e;
+            throw problem;
         }
     }
 
-    private String undoAction(UndoAction action, Book snap) {
+    private String undoAction(UndoAction action, Book snapshot) {
         {
             switch (action.type()) {
                 case ADD -> {
-                    Book book = requireBook(snap.getIsbn());
+                    Book book = requireBook(snapshot.getIsbn());
                     if (book.onLoan() > 0 || book.getInReshelving() > 0) {
                         throw new LibraryException("Cannot undo the add: copies of this book are now on loan.");
                     }
                     removeBookInternal(book);
-                    return "Undid ADD: removed \"" + snap.getTitle() + "\".";
+                    return "Undid ADD: removed \"" + snapshot.getTitle() + "\".";
                 }
                 case DELETE -> {
-                    if (booksByIsbn.containsKey(snap.getIsbn())) {
-                        throw new LibraryException("Cannot undo the delete: ISBN " + snap.getIsbn() + " is in use again.");
+                    if (booksByIsbn.containsKey(snapshot.getIsbn())) {
+                        throw new LibraryException("Cannot undo the delete: ISBN " + snapshot.getIsbn() + " is in use again.");
                     }
-                    insertBook(snap.copy());
+                    insertBook(snapshot.copy());
                     for (String other : action.neighbours()) {
-                        if (booksByIsbn.containsKey(other)) coBorrowGraph.addEdge(snap.getIsbn(), other);
+                        if (booksByIsbn.containsKey(other)) coBorrowGraph.addEdge(snapshot.getIsbn(), other);
                     }
-                    return "Undid DELETE: restored \"" + snap.getTitle() + "\".";
+                    return "Undid DELETE: restored \"" + snapshot.getTitle() + "\".";
                 }
                 case EDIT -> {
-                    Book book = requireBook(snap.getIsbn());
+                    Book book = requireBook(snapshot.getIsbn());
                     int outOfShelf = book.onLoan() + book.getInReshelving();
-                    if (snap.getTotalCopies() < outOfShelf) {
+                    if (snapshot.getTotalCopies() < outOfShelf) {
                         throw new LibraryException("Cannot undo the edit: more copies are on loan now than the old total.");
                     }
                     unindexBook(book);
-                    book.setTitle(snap.getTitle());
-                    book.setAuthor(snap.getAuthor());
-                    book.setCategory(snap.getCategory());
-                    book.setYear(snap.getYear());
-                    book.setTotalCopies(snap.getTotalCopies());
+                    book.setTitle(snapshot.getTitle());
+                    book.setAuthor(snapshot.getAuthor());
+                    book.setCategory(snapshot.getCategory());
+                    book.setYear(snapshot.getYear());
+                    book.setTotalCopies(snapshot.getTotalCopies());
                     indexBook(book);
                     return "Undid EDIT: \"" + book.getTitle() + "\" is back to its previous details.";
                 }
@@ -245,11 +245,11 @@ public class Library {
      * moving the last book is safe.
      */
     private void removeFromCatalog(Book book) {
-        int i = catalogPos.remove(book.getIsbn());
+        int slot = catalogPos.remove(book.getIsbn());
         Book last = catalog.removeLast();
         if (last != book) {
-            catalog.set(i, last);
-            catalogPos.put(last.getIsbn(), i);
+            catalog.set(slot, last);
+            catalogPos.put(last.getIsbn(), slot);
         }
     }
 
@@ -257,12 +257,12 @@ public class Library {
     private void indexBook(Book book) {
         titleIndex.insert(book.titleKey(), book);
 
-        String cat = book.getCategory().toLowerCase(Locale.ROOT);
-        AVLTree<Book> tree = categoryIndex.get(cat);
+        String categoryKey = book.getCategory().toLowerCase(Locale.ROOT);
+        AVLTree<Book> tree = categoryIndex.get(categoryKey);
         if (tree == null) {
             tree = new AVLTree<>();
-            categoryIndex.put(cat, tree);
-            categoryNames.put(cat, book.getCategory());
+            categoryIndex.put(categoryKey, tree);
+            categoryNames.put(categoryKey, book.getCategory());
         }
         tree.insert(book.titleKey(), book);
 
@@ -280,13 +280,13 @@ public class Library {
     private void unindexBook(Book book) {
         titleIndex.delete(book.titleKey());
 
-        String cat = book.getCategory().toLowerCase(Locale.ROOT);
-        AVLTree<Book> tree = categoryIndex.get(cat);
+        String categoryKey = book.getCategory().toLowerCase(Locale.ROOT);
+        AVLTree<Book> tree = categoryIndex.get(categoryKey);
         if (tree != null) {
             tree.delete(book.titleKey());
             if (tree.size() == 0) {
-                categoryIndex.remove(cat);
-                categoryNames.remove(cat);
+                categoryIndex.remove(categoryKey);
+                categoryNames.remove(categoryKey);
             }
         }
 
@@ -302,8 +302,8 @@ public class Library {
     /** The distinct lower-case words of an author's name ("J.R.R. Tolkien" -> j, r, tolkien). */
     private static DynamicArray<String> authorWords(String author) {
         DynamicArray<String> out = new DynamicArray<>();
-        for (String w : author.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) { // letters and digits of any language
-            if (!w.isEmpty() && !out.contains(w)) out.add(w);
+        for (String word : author.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) { // letters and digits of any language
+            if (!word.isEmpty() && !out.contains(word)) out.add(word);
         }
         return out;
     }
@@ -340,17 +340,17 @@ public class Library {
      * part of a title) and returns the closest few within a tolerance.
      */
     public DynamicArray<Suggestion> suggestTitles(String query, int max) {
-        String q = clip(query).toLowerCase(Locale.ROOT); // clipped: the work grows with the query length
+        String typedQuery = clip(query).toLowerCase(Locale.ROOT); // clipped: the work grows with the query length
         DynamicArray<Suggestion> candidates = new DynamicArray<>();
-        if (q.isEmpty()) return candidates;
-        int tolerance = Math.max(1, q.length() / 4);
+        if (typedQuery.isEmpty()) return candidates;
+        int tolerance = Math.max(1, typedQuery.length() / 4);
 
-        for (Book b : catalog) {
+        for (Book book : catalog) {
             // One bounded DP run per title: it covers the whole title and every
             // prefix about as long as the query, and gives up early once the
             // title is clearly too far away.
-            int best = EditDistance.prefixDistanceWithin(q, b.getTitle().toLowerCase(Locale.ROOT), tolerance);
-            if (best <= tolerance) candidates.add(new Suggestion(b, best));
+            int best = EditDistance.prefixDistanceWithin(typedQuery, book.getTitle().toLowerCase(Locale.ROOT), tolerance);
+            if (best <= tolerance) candidates.add(new Suggestion(book, best));
         }
         DynamicArray<Suggestion> sorted = MergeSort.sort(candidates, Comparator.comparingInt(Suggestion::distance));
         DynamicArray<Suggestion> top = new DynamicArray<>();
@@ -381,13 +381,13 @@ public class Library {
             }
         }
         if (candidates != null) {
-            for (Book b : candidates) {
-                if (b.getAuthor().toLowerCase(Locale.ROOT).contains(needle)) out.add(b);
+            for (Book book : candidates) {
+                if (book.getAuthor().toLowerCase(Locale.ROOT).contains(needle)) out.add(book);
             }
         }
         if (out.isEmpty()) { // nothing from the index: scan every book
-            for (Book b : catalog) {
-                if (b.getAuthor().toLowerCase(Locale.ROOT).contains(needle)) out.add(b);
+            for (Book book : catalog) {
+                if (book.getAuthor().toLowerCase(Locale.ROOT).contains(needle)) out.add(book);
             }
         }
         return MergeSort.sort(out, byTitle());
@@ -416,12 +416,12 @@ public class Library {
      * alphabetical inside each category.
      */
     public DynamicArray<Book> sortedCatalog(SortField field) {
-        int f = field.ordinal();
-        if (sortCache[f] == null || sortCacheVersion[f] != bookVersion) {
-            sortCache[f] = sortNow(field);     // books changed since last time: sort again
-            sortCacheVersion[f] = bookVersion;
+        int fieldIndex = field.ordinal();
+        if (sortCache[fieldIndex] == null || sortCacheVersion[fieldIndex] != bookVersion) {
+            sortCache[fieldIndex] = sortNow(field);     // books changed since last time: sort again
+            sortCacheVersion[fieldIndex] = bookVersion;
         }
-        return sortCache[f].copy();            // unchanged: reuse the last sorted list
+        return sortCache[fieldIndex].copy();            // unchanged: reuse the last sorted list
     }
 
     private DynamicArray<Book> sortNow(SortField field) {
@@ -429,17 +429,17 @@ public class Library {
         return switch (field) {
             case TITLE -> byTitle;
             case AUTHOR -> MergeSort.sort(byTitle,
-                    Comparator.comparing((Book b) -> b.getAuthor().toLowerCase(Locale.ROOT)));
+                    Comparator.comparing((Book book) -> book.getAuthor().toLowerCase(Locale.ROOT)));
             case YEAR -> MergeSort.sort(byTitle, Comparator.comparingInt(Book::getYear));
             case CATEGORY -> MergeSort.sort(byTitle,
-                    Comparator.comparing((Book b) -> b.getCategory().toLowerCase(Locale.ROOT)));
+                    Comparator.comparing((Book book) -> book.getCategory().toLowerCase(Locale.ROOT)));
             case AVAILABILITY -> MergeSort.sort(byTitle,
                     Comparator.comparingInt(Book::getAvailableCopies).reversed());
         };
     }
 
     private static Comparator<Book> byTitle() {
-        return Comparator.comparing((Book b) -> b.getTitle().toLowerCase(Locale.ROOT));
+        return Comparator.comparing((Book book) -> book.getTitle().toLowerCase(Locale.ROOT));
     }
 
     // =====================================================================
@@ -451,11 +451,11 @@ public class Library {
         name = requireText(name, "Name");
         contact = (contact == null || contact.isBlank()) ? "-" : requireText(contact, "Contact");
         if (borrowers.containsKey(id)) throw new LibraryException("Borrower ID " + id + " is already taken.");
-        Borrower b = new Borrower(id, name, contact);
-        borrowers.put(id, b);
+        Borrower borrower = new Borrower(id, name, contact);
+        borrowers.put(id, borrower);
         borrowerVersion++;
         log("ADDBORROWER", id, name, contact);
-        return b;
+        return borrower;
     }
 
     public Borrower findBorrower(String id) {
@@ -464,7 +464,7 @@ public class Library {
 
     public DynamicArray<Borrower> borrowersByName() {
         return MergeSort.sort(borrowers.values(),
-                Comparator.comparing((Borrower b) -> b.getName().toLowerCase(Locale.ROOT)));
+                Comparator.comparing((Borrower borrower) -> borrower.getName().toLowerCase(Locale.ROOT)));
     }
 
     // =====================================================================
@@ -483,8 +483,8 @@ public class Library {
                     + Borrower.MAX_ACTIVE_LOANS + " books.");
         }
         // Only the loans still out are checked (at most 3), not the whole history.
-        for (Transaction t : borrower.activeLoans()) {
-            if (t.isOverdue(today)) {
+        for (Transaction loan : borrower.activeLoans()) {
+            if (loan.isOverdue(today)) {
                 throw new LibraryException(borrower.getName() + " has an overdue book. Return it first.");
             }
         }
@@ -492,30 +492,30 @@ public class Library {
             throw new LibraryException(borrower.getName() + " already has a copy of this book.");
         }
 
-        Transaction tx = new Transaction(nextTransactionId++, book.getIsbn(), borrower.getId(),
+        Transaction loan = new Transaction(nextTransactionId++, book.getIsbn(), borrower.getId(),
                 today, today.plusDays(Transaction.LOAN_DAYS));
-        recordLoan(borrower, tx);
+        recordLoan(borrower, loan);
         book.checkOutOne();
         bookVersion++;
         borrowerVersion++;
         loanVersion++;
         log("BORROW", borrower.getId(), book.getIsbn());
-        return tx;
+        return loan;
     }
 
     /** Shared by borrow() and loading saved data. */
-    private void recordLoan(Borrower borrower, Transaction tx) {
+    private void recordLoan(Borrower borrower, Transaction loan) {
         // Graph: link this book with every other book this borrower has borrowed.
         for (Transaction past : borrower.getHistory()) {
-            if (booksByIsbn.containsKey(past.getIsbn()) && booksByIsbn.containsKey(tx.getIsbn())) {
-                coBorrowGraph.addEdge(past.getIsbn(), tx.getIsbn());
+            if (booksByIsbn.containsKey(past.getIsbn()) && booksByIsbn.containsKey(loan.getIsbn())) {
+                coBorrowGraph.addEdge(past.getIsbn(), loan.getIsbn());
             }
         }
-        transactionLog.add(tx);              // array, stays in time order
-        borrower.getHistory().addLast(tx);   // linked list, O(1) append
-        if (tx.isActive()) {
-            dueHeap.insert(tx);              // heap, ordered by due date
-            borrower.addActiveLoan(tx);      // hash table of loans still out
+        transactionLog.add(loan);              // array, stays in time order
+        borrower.getHistory().addLast(loan);   // linked list, O(1) append
+        if (loan.isActive()) {
+            dueHeap.insert(loan);              // heap, ordered by due date
+            borrower.addActiveLoan(loan);      // hash table of loans still out
         }
     }
 
@@ -541,24 +541,24 @@ public class Library {
     }
 
     /** Reshelves up to n books from the cart, first returned first. */
-    public DynamicArray<Book> reshelve(int n) {
-        DynamicArray<Book> done = new DynamicArray<>();
-        while (n-- > 0 && !reshelvingCart.isEmpty()) {
-            Book b = reshelvingCart.dequeue();
-            b.reshelveOne();
-            done.add(b);
+    public DynamicArray<Book> reshelve(int howMany) {
+        DynamicArray<Book> reshelved = new DynamicArray<>();
+        while (howMany-- > 0 && !reshelvingCart.isEmpty()) {
+            Book book = reshelvingCart.dequeue();
+            book.reshelveOne();
+            reshelved.add(book);
         }
-        if (!done.isEmpty()) {
+        if (!reshelved.isEmpty()) {
             bookVersion++;
             cartVersion++;
-            log("RESHELVE", done.size());
+            log("RESHELVE", reshelved.size());
         }
-        return done;
+        return reshelved;
     }
 
     public DynamicArray<Book> cartContents() {
         DynamicArray<Book> out = new DynamicArray<>();
-        for (Book b : reshelvingCart) out.add(b);
+        for (Book book : reshelvingCart) out.add(book);
         return out;
     }
 
@@ -574,22 +574,22 @@ public class Library {
      */
     public DynamicArray<Transaction> overdueLoans() {
         // The heap holds only active loans (returned ones are removed at once).
-        return dueHeap.smallestWhile(t -> today.isAfter(t.getDueDate()));
+        return dueHeap.smallestWhile(loan -> today.isAfter(loan.getDueDate()));
     }
 
     /** Every active loan, earliest due date first. */
     public DynamicArray<Transaction> activeLoansByDueDate() {
-        return dueHeap.smallestWhile(t -> true);
+        return dueHeap.smallestWhile(loan -> true);
     }
 
     /** Borrowing records with borrowDate in [from, to], using binary search. */
     public DynamicArray<Transaction> transactionsBetween(LocalDate from, LocalDate to) {
         DynamicArray<Transaction> out = new DynamicArray<>();
-        int start = BinarySearch.lowerBound(transactionLog, t -> t.getBorrowDate().isBefore(from));
+        int start = BinarySearch.lowerBound(transactionLog, loan -> loan.getBorrowDate().isBefore(from));
         for (int i = start; i < transactionLog.size(); i++) {
-            Transaction t = transactionLog.get(i);
-            if (t.getBorrowDate().isAfter(to)) break; // log is sorted, so we can stop
-            out.add(t);
+            Transaction loan = transactionLog.get(i);
+            if (loan.getBorrowDate().isAfter(to)) break; // log is sorted, so we can stop
+            out.add(loan);
         }
         return out;
     }
@@ -651,10 +651,10 @@ public class Library {
     public int getCartVersion() { return cartVersion; }
 
     /** Records one operation as a pipe-separated line, e.g. BORROW|2023-00101|9780451524935. */
-    private void log(String op, Object... fields) {
-        StringBuilder sb = new StringBuilder(op);
-        for (Object f : fields) sb.append('|').append(f == null ? "" : f);
-        pendingOps.add(sb.toString());
+    private void log(String operation, Object... fields) {
+        StringBuilder line = new StringBuilder(operation);
+        for (Object field : fields) line.append('|').append(field == null ? "" : field);
+        pendingOps.add(line.toString());
     }
 
     public int getNextTransactionId() {
@@ -673,23 +673,23 @@ public class Library {
      */
     void verifyIntegrity() {
         HashTable<String, Integer> openLoans = new HashTable<>();
-        for (Transaction t : transactionLog) {
-            if (t.getFine() < 0) throw new LibraryException("Saved data is damaged: negative fine on loan " + t.getId() + ".");
-            if (t.isActive()) {
-                Integer c = openLoans.get(t.getIsbn());
-                openLoans.put(t.getIsbn(), c == null ? 1 : c + 1);
+        for (Transaction loan : transactionLog) {
+            if (loan.getFine() < 0) throw new LibraryException("Saved data is damaged: negative fine on loan " + loan.getId() + ".");
+            if (loan.isActive()) {
+                Integer openCount = openLoans.get(loan.getIsbn());
+                openLoans.put(loan.getIsbn(), openCount == null ? 1 : openCount + 1);
             }
         }
         int cartTotal = 0;
-        for (Book b : catalog) {
-            if (b.getTotalCopies() < 1 || b.getAvailableCopies() < 0 || b.getInReshelving() < 0 || b.onLoan() < 0) {
-                throw new LibraryException("Saved data is damaged: bad copy counts for ISBN " + b.getIsbn() + ".");
+        for (Book book : catalog) {
+            if (book.getTotalCopies() < 1 || book.getAvailableCopies() < 0 || book.getInReshelving() < 0 || book.onLoan() < 0) {
+                throw new LibraryException("Saved data is damaged: bad copy counts for ISBN " + book.getIsbn() + ".");
             }
-            Integer open = openLoans.get(b.getIsbn());
-            if ((open == null ? 0 : open) != b.onLoan()) {
-                throw new LibraryException("Saved data is damaged: loans do not match the copies out for ISBN " + b.getIsbn() + ".");
+            Integer open = openLoans.get(book.getIsbn());
+            if ((open == null ? 0 : open) != book.onLoan()) {
+                throw new LibraryException("Saved data is damaged: loans do not match the copies out for ISBN " + book.getIsbn() + ".");
             }
-            cartTotal += b.getInReshelving();
+            cartTotal += book.getInReshelving();
         }
         if (cartTotal != reshelvingCart.size()) {
             throw new LibraryException("Saved data is damaged: the reshelving cart does not match the books.");
@@ -711,20 +711,20 @@ public class Library {
     }
 
     void loadCartEntry(String isbn) {
-        Book b = booksByIsbn.get(isbn);
-        if (b != null) reshelvingCart.enqueue(b);
+        Book book = booksByIsbn.get(isbn);
+        if (book != null) reshelvingCart.enqueue(book);
     }
 
-    void loadBorrower(Borrower b) {
-        if (borrowers.containsKey(b.getId())) {
-            throw new LibraryException("Saved data is damaged: borrower " + b.getId() + " appears twice.");
+    void loadBorrower(Borrower borrower) {
+        if (borrowers.containsKey(borrower.getId())) {
+            throw new LibraryException("Saved data is damaged: borrower " + borrower.getId() + " appears twice.");
         }
-        borrowers.put(b.getId(), b);
+        borrowers.put(borrower.getId(), borrower);
     }
 
-    void loadTransaction(Transaction tx) {
-        Borrower borrower = borrowers.get(tx.getBorrowerId());
-        if (borrower != null) recordLoan(borrower, tx);
+    void loadTransaction(Transaction loan) {
+        Borrower borrower = borrowers.get(loan.getBorrowerId());
+        if (borrower != null) recordLoan(borrower, loan);
     }
 
     void loadClock(LocalDate date, int nextId) {
@@ -735,49 +735,49 @@ public class Library {
     // ---- helpers
 
     private Book requireBook(String isbn) {
-        Book b = findByIsbn(isbn);
-        if (b == null) throw new LibraryException("No book with ISBN " + isbn + ".");
-        return b;
+        Book book = findByIsbn(isbn);
+        if (book == null) throw new LibraryException("No book with ISBN " + isbn + ".");
+        return book;
     }
 
     private Borrower requireBorrower(String id) {
-        Borrower b = findBorrower(id);
-        if (b == null) throw new LibraryException("No borrower with ID " + id + ".");
-        return b;
+        Borrower borrower = findBorrower(id);
+        if (borrower == null) throw new LibraryException("No borrower with ID " + id + ".");
+        return borrower;
     }
 
     /** Text field: not blank, at most MAX_TEXT characters, no '|' (the file separator) and no control characters. */
-    private static String requireText(String s, String field) {
-        if (s == null || s.isBlank()) throw new LibraryException(field + " cannot be empty.");
-        if (s.contains("|")) throw new LibraryException(field + " cannot contain the '|' character.");
-        s = s.trim();
-        if (s.length() > MAX_TEXT) throw new LibraryException(field + " is too long (at most " + MAX_TEXT + " characters).");
-        for (int i = 0; i < s.length(); i++) {
-            if (Character.isISOControl(s.charAt(i))) {
+    private static String requireText(String text, String field) {
+        if (text == null || text.isBlank()) throw new LibraryException(field + " cannot be empty.");
+        if (text.contains("|")) throw new LibraryException(field + " cannot contain the '|' character.");
+        text = text.trim();
+        if (text.length() > MAX_TEXT) throw new LibraryException(field + " is too long (at most " + MAX_TEXT + " characters).");
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isISOControl(text.charAt(i))) {
                 throw new LibraryException(field + " cannot contain control characters.");
             }
         }
-        return s;
+        return text;
     }
 
     /** An ISBN or borrower ID: letters, digits and '-' only, at most MAX_CODE characters. */
-    private static String requireCode(String s, String field) {
-        if (s == null || s.isBlank()) throw new LibraryException(field + " cannot be empty.");
-        s = s.trim();
-        if (s.length() > MAX_CODE) throw new LibraryException(field + " is too long (at most " + MAX_CODE + " characters).");
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            boolean ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-';
-            if (!ok) throw new LibraryException(field + " can only contain letters, digits and '-'.");
+    private static String requireCode(String text, String field) {
+        if (text == null || text.isBlank()) throw new LibraryException(field + " cannot be empty.");
+        text = text.trim();
+        if (text.length() > MAX_CODE) throw new LibraryException(field + " is too long (at most " + MAX_CODE + " characters).");
+        for (int i = 0; i < text.length(); i++) {
+            char character = text.charAt(i);
+            boolean isAllowed = (character >= '0' && character <= '9') || (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') || character == '-';
+            if (!isAllowed) throw new LibraryException(field + " can only contain letters, digits and '-'.");
         }
-        return s;
+        return text;
     }
 
     /** Trims a search text and cuts it to MAX_TEXT characters, so a huge paste cannot make a search slow. */
-    private static String clip(String s) {
-        if (s == null) return "";
-        s = s.trim();
-        return s.length() > MAX_TEXT ? s.substring(0, MAX_TEXT) : s;
+    private static String clip(String text) {
+        if (text == null) return "";
+        text = text.trim();
+        return text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
     }
 
     private void validateYear(int year) {

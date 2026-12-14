@@ -28,40 +28,40 @@ public class Graph<K> {
 
     private final HashTable<K, HashTable<K, Boolean>> adjacency = new HashTable<>();
 
-    public void addVertex(K v) {
-        if (!adjacency.containsKey(v)) {
-            adjacency.put(v, new HashTable<>(4));
+    public void addVertex(K vertex) {
+        if (!adjacency.containsKey(vertex)) {
+            adjacency.put(vertex, new HashTable<>(4));
         }
     }
 
-    public boolean hasVertex(K v) {
-        return adjacency.containsKey(v);
+    public boolean hasVertex(K vertex) {
+        return adjacency.containsKey(vertex);
     }
 
     /** Adds an undirected edge u - v (ignored if it already exists or u == v). */
-    public void addEdge(K u, K v) {
-        if (u.equals(v)) return;
-        addVertex(u);
-        addVertex(v);
-        HashTable<K, Boolean> nu = adjacency.get(u);
-        if (!nu.containsKey(v)) {          // O(1) duplicate check
-            nu.put(v, Boolean.TRUE);
-            adjacency.get(v).put(u, Boolean.TRUE);
+    public void addEdge(K firstVertex, K secondVertex) {
+        if (firstVertex.equals(secondVertex)) return;
+        addVertex(firstVertex);
+        addVertex(secondVertex);
+        HashTable<K, Boolean> neighboursOfFirst = adjacency.get(firstVertex);
+        if (!neighboursOfFirst.containsKey(secondVertex)) {          // O(1) duplicate check
+            neighboursOfFirst.put(secondVertex, Boolean.TRUE);
+            adjacency.get(secondVertex).put(firstVertex, Boolean.TRUE);
         }
     }
 
-    public DynamicArray<K> neighbours(K v) {
-        HashTable<K, Boolean> n = adjacency.get(v);
-        return n == null ? new DynamicArray<>() : n.keys();
+    public DynamicArray<K> neighbours(K vertex) {
+        HashTable<K, Boolean> neighbourSet = adjacency.get(vertex);
+        return neighbourSet == null ? new DynamicArray<>() : neighbourSet.keys();
     }
 
     /** Removes a vertex and every edge touching it. */
-    public void removeVertex(K v) {
-        HashTable<K, Boolean> n = adjacency.remove(v);
-        if (n == null) return;
-        for (K other : n.keys()) {
-            HashTable<K, Boolean> set = adjacency.get(other);
-            if (set != null) set.remove(v); // O(1) per neighbour
+    public void removeVertex(K vertex) {
+        HashTable<K, Boolean> removedNeighbours = adjacency.remove(vertex);
+        if (removedNeighbours == null) return;
+        for (K other : removedNeighbours.keys()) {
+            HashTable<K, Boolean> otherNeighbours = adjacency.get(other);
+            if (otherNeighbours != null) otherNeighbours.remove(vertex); // O(1) per neighbour
         }
     }
 
@@ -71,7 +71,7 @@ public class Graph<K> {
 
     public int edgeCount() {
         int degreeSum = 0;
-        for (HashTable<K, Boolean> set : adjacency.values()) degreeSum += set.size();
+        for (HashTable<K, Boolean> neighbourSet : adjacency.values()) degreeSum += neighbourSet.size();
         return degreeSum / 2;
     }
 
@@ -90,12 +90,12 @@ public class Graph<K> {
 
         while (!queue.isEmpty()) {
             K current = queue.dequeue();
-            int d = distance.get(current);
-            if (d == maxDistance) continue; // don't expand past the limit
+            int currentDistance = distance.get(current);
+            if (currentDistance == maxDistance) continue; // don't expand past the limit
             for (K next : adjacency.get(current).keys()) {
                 if (!distance.containsKey(next)) {
-                    distance.put(next, d + 1);
-                    result.add(new Visit<>(next, d + 1));
+                    distance.put(next, currentDistance + 1);
+                    result.add(new Visit<>(next, currentDistance + 1));
                     queue.enqueue(next);
                 }
             }

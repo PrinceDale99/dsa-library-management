@@ -15,6 +15,8 @@
 - Case changes use `Locale.ROOT`.
 - Faster: merge sort (about 2.4x on 1,000,000 numbers), array remove and copy (block copy), heap sifting, hash table rehashing.
 - 16 new checks (55 in total).
+- Clearer variable names throughout the source.
+- Seven detailed flowcharts in the documentation (section 7.11): borrow, return and reshelve, title search with suggestions, author search, book changes and undo, reports, and start-up with loading and saving.
 
 ## v1.0
 

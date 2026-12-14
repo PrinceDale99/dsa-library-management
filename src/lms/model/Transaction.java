@@ -33,8 +33,8 @@ public class Transaction {
     }
 
     public long daysLate(LocalDate asOf) {
-        long d = ChronoUnit.DAYS.between(dueDate, asOf);
-        return Math.max(0, d);
+        long days = ChronoUnit.DAYS.between(dueDate, asOf);
+        return Math.max(0, days);
     }
 
     /** Marks the loan returned and computes the late fine. */

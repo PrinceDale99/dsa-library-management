@@ -100,16 +100,16 @@ public class DynamicArray<T> implements Iterable<T> {
 
     /** Returns a shallow copy (same elements, new array). */
     public DynamicArray<T> copy() {
-        DynamicArray<T> c = new DynamicArray<>(Math.max(1, size));
-        System.arraycopy(data, 0, c.data, 0, size);
-        c.size = size;
-        return c;
+        DynamicArray<T> duplicate = new DynamicArray<>(Math.max(1, size));
+        System.arraycopy(data, 0, duplicate.data, 0, size);
+        duplicate.size = size;
+        return duplicate;
     }
 
     private void grow() {
-        Object[] bigger = new Object[data.length * 2];
-        System.arraycopy(data, 0, bigger, 0, size);
-        data = bigger;
+        Object[] largerArray = new Object[data.length * 2];
+        System.arraycopy(data, 0, largerArray, 0, size);
+        data = largerArray;
     }
 
     private void checkIndex(int index) {
